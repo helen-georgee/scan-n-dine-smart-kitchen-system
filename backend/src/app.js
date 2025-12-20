@@ -1,6 +1,8 @@
 // src/app.js
 import express from "express";
 import dotenv from "dotenv";
+import path from "path";
+import { fileURLToPath } from "url";
 
 // Import middleware
 import { errorHandler } from "./middleware/errorHandler.js";
@@ -12,6 +14,17 @@ import routes from "./routes/index.js";
 dotenv.config();
 
 const app = express();
+
+// Get __dirname equivalent in ES modules
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+// ============================================
+// VIEW ENGINE SETUP (EJS)
+// ============================================
+
+app.set('view engine', 'ejs');
+app.set('views', path.join(__dirname, 'views'));
 
 // ============================================
 // LOGGING MIDDLEWARE
@@ -34,8 +47,19 @@ app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 // STATIC FILES
 // ============================================
 
-// Serve static files (if needed for QR codes, images, etc.)
-app.use('/public', express.static('public'));
+// Serve static files from public directory
+app.use(express.static(path.join(__dirname, '../public')));
+
+// ============================================
+// HOME PAGE ROUTE
+// ============================================
+
+app.get('/', (req, res) => {
+  res.render('index', {
+    title: 'Smart Restaurant System',
+    apiUrl: process.env.API_URL || 'http://localhost:3000'
+  });
+});
 
 // ============================================
 // HEALTH CHECK ENDPOINT
@@ -50,6 +74,46 @@ app.get('/health', (req, res) => {
   });
 });
 
+
+// Page Routes (add after health check, before API routes)
+app.get('/customer', (req, res) => {
+  res.render('customer', {
+    title: 'Menu - Restaurant',
+    apiUrl: process.env.API_URL || 'http://localhost:3000'
+  });
+});
+
+app.get('/admin', (req, res) => {
+  res.render('admin', {
+    title: 'Admin Dashboard',
+    apiUrl: process.env.API_URL || 'http://localhost:3000'
+  });
+});
+
+app.get('/cashier', (req, res) => {
+  res.render('cashier', {
+    title: 'Cashier Dashboard',
+    apiUrl: process.env.API_URL || 'http://localhost:3000'
+  });
+});
+
+app.get('/kitchen', (req, res) => {
+  res.render('kitchen', {
+    title: 'Kitchen Dashboard',
+    apiUrl: process.env.API_URL || 'http://localhost:3000'
+  });
+});
+
+// QR redirect route (customer scans QR code)
+app.get('/r/:slug/table/:qrToken', (req, res) => {
+  res.render('customer', {
+    title: 'Welcome',
+    apiUrl: process.env.API_URL || 'http://localhost:3000',
+    qrToken: req.params.qrToken,
+    restaurantSlug: req.params.slug
+  });
+});
+
 // ============================================
 // API ROUTES
 // ============================================
@@ -61,7 +125,7 @@ app.use('/api', routes);
 // 404 HANDLER (catch-all - must be after all other routes)
 // ============================================
 
-app.use((req, res, next) => {  // ✅ No path parameter - catches everything not matched above
+app.use((req, res, next) => {
   res.status(404).json({
     status: 'error',
     message: `Route ${req.originalUrl} not found`
