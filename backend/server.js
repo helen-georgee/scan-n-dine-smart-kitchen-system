@@ -4,7 +4,7 @@ import dotenv from "dotenv";
 import app from "./src/app.js";
 import { initializeSocket } from "./src/socket/index.js";
 import pool from "./src/config/database.js";
-
+import { query } from './src/config/database.js';
 dotenv.config();
 
 const PORT = process.env.PORT || 3000;
@@ -35,6 +35,32 @@ const testDatabaseConnection = async () => {
   }
 };
 
+async function cleanupOnRestart() {
+  try {
+    console.log('🧹 Cleaning up incomplete orders from previous session...');
+    
+    // Delete all pending/confirmed orders (not paid)
+    const result = await query(`
+      DELETE FROM orders 
+      WHERE status IN ('pending', 'confirmed', 'preparing', 'ready', 'served')
+      AND payment_status != 'completed'
+      RETURNING order_id
+    `);
+    
+    // Reset all tables to available
+    await query(`
+      UPDATE tables 
+      SET status = 'available' 
+      WHERE status = 'occupied'
+    `);
+    
+    console.log(`✅ Cleaned up ${result.rows.length} incomplete orders`);
+    console.log('✅ All tables reset to available');
+  } catch (error) {
+    console.error('❌ Error during cleanup:', error.message);
+  }
+}
+
 // ============================================
 // START SERVER
 // ============================================
@@ -59,6 +85,8 @@ const startServer = async () => {
       console.log(`🔗 API base: http://localhost:${PORT}/api`);
       console.log('='.repeat(50) + '\n');
     });
+
+    await cleanupOnRestart();
 
   } catch (error) {
     console.error('❌ Failed to start server:', error);

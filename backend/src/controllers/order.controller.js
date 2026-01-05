@@ -53,7 +53,7 @@ export const getOrderBySession = catchAsync(async (req, res, next) => {
     return next(new AppError(validation.error, 401));
   }
 
-  // Get full order details
+  // Get full order details with ALL items
   const order = await Order.findByPk(validation.guest.orderId, {
     include: [
       {
@@ -94,11 +94,25 @@ export const getOrderBySession = catchAsync(async (req, res, next) => {
     return next(ErrorTypes.NotFound('Order'));
   }
 
+  // Separate items into cart (pending) and submitted
+  const allItems = order.items || [];
+  const cartItems = allItems.filter(item => item.item_status === 'pending');
+  const submittedItems = allItems.filter(item => item.item_status === 'submitted');
+
+  console.log('[getOrderBySession] Total items:', allItems.length, 'Pending:', cartItems.length, 'Submitted:', submittedItems.length);
+
+  // Create response object
+  const orderData = order.toJSON();
+  orderData.items = cartItems; // Only pending items in main array
+  orderData.submittedItems = submittedItems; // Submitted items in separate array
+
   res.status(200).json({
     status: 'success',
     data: {
-      order,
-      currentGuest: validation.guest
+      order: orderData,
+      currentGuest: validation.guest,
+      hasSubmittedItems: submittedItems.length > 0,
+      cartItemCount: cartItems.length
     }
   });
 });
@@ -369,64 +383,118 @@ export const submitOrder = catchAsync(async (req, res, next) => {
   const { orderId } = req.params;
   const { sessionToken, specialInstructions } = req.body;
 
+  console.log('[submitOrder] Starting submission for order:', orderId);
+
   // Validate guest session
   const validation = await QRService.validateGuestSession(sessionToken);
   if (!validation.success) {
     return next(new AppError(validation.error, 401));
   }
 
+  console.log('[submitOrder] Guest validated:', validation.guest.guestName);
+
   // Verify orderId matches
   if (validation.guest.orderId !== parseInt(orderId)) {
     return next(ErrorTypes.Forbidden('Access denied'));
   }
 
-  // Get order
+  // Get order with only PENDING items
   const order = await Order.findByPk(orderId, {
-    include: [{ model: OrderItem, as: 'items' }]
+    include: [
+      { 
+        model: OrderItem, 
+        as: 'items',
+        where: { item_status: 'pending' },
+        required: false
+      },
+      {
+        model: Table,
+        as: 'table',
+        attributes: ['table_number']
+      }
+    ]
   });
 
   if (!order) {
     return next(ErrorTypes.NotFound('Order'));
   }
 
-  // Check if order has items
+  console.log('[submitOrder] Found', order.items.length, 'pending items');
+
+  // Check if there are pending items to submit
   if (!order.items || order.items.length === 0) {
-    return next(ErrorTypes.BadRequest('Cannot submit an empty order'));
+    return next(ErrorTypes.BadRequest('No items to submit'));
   }
 
-  // Check current status
-  if (order.status !== 'pending') {
-    return next(ErrorTypes.InvalidOrderStatus());
-  }
-
-  // Update order status to confirmed
-  await order.update({
-    status: 'confirmed',
-    special_instructions: specialInstructions
-  });
-
-  // Emit socket events
-  const io = req.app.get('io');
+  // Mark submitted items as 'submitted'
+  const itemIds = order.items.map(item => item.order_item_id);
   
-  // Notify guests at table
+  await OrderItem.update(
+    { 
+      item_status: 'submitted',
+      submitted_at: new Date()
+    },
+    { 
+      where: { 
+        order_item_id: itemIds 
+      } 
+    }
+  );
+
+  console.log('[submitOrder] Marked', itemIds.length, 'items as submitted');
+
+  // If this is the FIRST submission, change order status to confirmed
+  if (order.status === 'pending') {
+    await order.update({
+      status: 'confirmed',
+      special_instructions: specialInstructions
+    });
+
+    console.log('[submitOrder] Order status changed to confirmed');
+
+    // Notify kitchen about NEW order
+    const io = req.app.get('io');
+    io.to(`restaurant-${order.restaurant_id}-kitchen`).emit('new-order', {
+      orderId,
+      orderNumber: order.order_number,
+      tableNumber: order.table?.table_number,
+      itemCount: itemIds.length
+    });
+  } else {
+    console.log('[submitOrder] Order already in progress, just adding items');
+    
+    // Order already in kitchen - this is an ADDITIONAL submission
+    const io = req.app.get('io');
+    io.to(`restaurant-${order.restaurant_id}-kitchen`).emit('order-items-added', {
+      orderId,
+      orderNumber: order.order_number,
+      tableNumber: order.table?.table_number,
+      additionalItemCount: itemIds.length,
+      message: `${itemIds.length} new items added to existing order`
+    });
+  }
+
+  // Emit socket event to all guests at table
+  const io = req.app.get('io');
   io.to(`order-${orderId}`).emit('order-submitted', {
     orderId,
-    status: 'confirmed',
-    submittedBy: validation.guest.guestName
+    status: order.status,
+    submittedBy: validation.guest.guestName,
+    itemCount: itemIds.length
   });
 
-  // Notify kitchen
-  io.to(`restaurant-${order.restaurant_id}-kitchen`).emit('new-order', {
-    orderId,
-    orderNumber: order.order_number,
-    tableNumber: order.table?.table_number
-  });
+  console.log('[submitOrder] Socket events emitted');
 
   res.status(200).json({
     status: 'success',
     message: 'Order submitted to kitchen',
     data: {
-      order
+      order: {
+        order_id: order.order_id,
+        order_number: order.order_number,
+        status: order.status
+      },
+      submittedItemCount: itemIds.length
     }
   });
 });
@@ -594,3 +662,40 @@ async function recalculateOrderTotals(orderId) {
 
   return order;
 }
+
+export const completeOrder = catchAsync(async (req, res, next) => {
+  const { orderId } = req.params;
+
+  // Get order
+  const order = await Order.findByPk(orderId);
+
+  if (!order) {
+    return next(ErrorTypes.NotFound('Order'));
+  }
+
+  // Update order status
+  await order.update({
+    status: 'completed',
+    payment_status: 'completed',
+    completed_at: new Date()
+  });
+
+  // Reset table to available
+  await Table.update(
+    { status: 'available' },
+    { where: { table_id: order.table_id } }
+  );
+
+  // Emit socket event
+  const io = req.app.get('io');
+  io.to(`order-${orderId}`).emit('order-completed', {
+    orderId,
+    message: 'Thank you! Your session has ended.'
+  });
+
+  res.status(200).json({
+    status: 'success',
+    message: 'Order completed successfully',
+    data: { order }
+  });
+});

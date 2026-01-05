@@ -1,5 +1,5 @@
 // src/socket/orderHandlers.js
-// import { Order, OrderItem, OrderGuest, MenuItem } from '../models/index.js';
+import { Order, OrderItem, OrderGuest, MenuItem } from '../models/index.js';
 import QRService from '../services/qr.service.js';
 
 /**

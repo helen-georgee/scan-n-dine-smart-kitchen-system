@@ -1,3 +1,4 @@
+// src/models/OrderItem.js
 import { DataTypes } from 'sequelize';
 
 export default (sequelize) => {
@@ -13,8 +14,7 @@ export default (sequelize) => {
       references: {
         model: 'orders',
         key: 'order_id'
-      },
-      onDelete: 'CASCADE'
+      }
     },
     menu_item_id: {
       type: DataTypes.INTEGER,
@@ -22,8 +22,7 @@ export default (sequelize) => {
       references: {
         model: 'menu_items',
         key: 'menu_item_id'
-      },
-      onDelete: 'RESTRICT'
+      }
     },
     added_by_guest_id: {
       type: DataTypes.INTEGER,
@@ -31,8 +30,7 @@ export default (sequelize) => {
       references: {
         model: 'order_guests',
         key: 'guest_id'
-      },
-      onDelete: 'CASCADE'
+      }
     },
     quantity: {
       type: DataTypes.INTEGER,
@@ -43,18 +41,25 @@ export default (sequelize) => {
     },
     unit_price: {
       type: DataTypes.DECIMAL(10, 2),
-      allowNull: false,
-      comment: 'Price snapshot at order time'
+      allowNull: false
     },
     subtotal: {
       type: DataTypes.DECIMAL(10, 2),
-      allowNull: false,
-      comment: 'quantity * unit_price'
+      allowNull: false
     },
     special_instructions: {
       type: DataTypes.TEXT,
-      allowNull: true,
-      comment: 'e.g., "No onions", "Extra spicy"'
+      allowNull: true
+    },
+    // *** NEW FIELDS ***
+    item_status: {
+      type: DataTypes.ENUM('pending', 'submitted', 'cancelled'),
+      defaultValue: 'pending',
+      allowNull: false
+    },
+    submitted_at: {
+      type: DataTypes.DATE,
+      allowNull: true
     },
     created_at: {
       type: DataTypes.DATE,
@@ -63,19 +68,7 @@ export default (sequelize) => {
   }, {
     tableName: 'order_items',
     timestamps: false,
-    indexes: [
-      { fields: ['order_id'] },
-      { fields: ['menu_item_id'] },
-      { fields: ['added_by_guest_id'] }
-    ],
-    hooks: {
-      beforeValidate: (orderItem) => {
-        // Auto-calculate subtotal
-        if (orderItem.quantity && orderItem.unit_price) {
-          orderItem.subtotal = (parseFloat(orderItem.quantity) * parseFloat(orderItem.unit_price)).toFixed(2);
-        }
-      }
-    }
+    underscored: true
   });
 
   return OrderItem;

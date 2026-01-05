@@ -1,5 +1,5 @@
 // src/socket/kitchenHandlers.js
-// import { Order, OrderItem, Table, MenuItem } from '../models/index.js';
+import { Order, OrderItem, Table, MenuItem } from '../models/index.js';
 
 /**
  * Setup kitchen-related socket event handlers

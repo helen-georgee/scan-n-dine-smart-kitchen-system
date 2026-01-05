@@ -9,7 +9,8 @@ import {
   getOrderItemsByGuest,
   submitOrder,
   getAllOrders,
-  updateOrderStatus
+  updateOrderStatus,
+  completeOrder
 } from '../controllers/order.controller.js';
 import { protect, restrictTo } from '../middleware/auth.js';
 
@@ -97,5 +98,7 @@ router.patch(
   restrictTo('admin', 'super_admin', 'kitchen', 'cashier'),
   updateOrderStatus
 );
+
+router.patch('/:orderId/complete', completeOrder);
 
 export default router;
