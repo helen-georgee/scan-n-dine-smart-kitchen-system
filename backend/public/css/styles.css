@@ -7,18 +7,22 @@
    CSS Variables (Design Tokens)
    ======================================== */
 :root {
-  /* Colors - Primary (Orange/Red gradient theme) */
-  --color-primary: #FF6B35;
-  --color-primary-dark: #E85D2E;
-  --color-primary-light: #FF8A5B;
-  --color-primary-gradient: linear-gradient(135deg, #FF6B35 0%, #FF8A5B 100%);
+  /* NEW COLOR PALETTE - Dark Blue, Light Blue, Beige, Cream */
+  --color-primary: #30364F;           /* Dark navy blue */
+  --color-primary-dark: #252936;      /* Darker navy */
+  --color-primary-light: #4A5372;     /* Lighter navy */
+  --color-primary-gradient: linear-gradient(135deg, #30364F 0%, #4A5372 100%);
 
-  /* Colors - Secondary */
-  --color-secondary: #F7931E;
-  --color-secondary-dark: #E07E1B;
-  --color-secondary-light: #FFA94D;
+  /* Secondary colors - Light blue */
+  --color-secondary: #ACBAC4;         /* Light blue-gray */
+  --color-secondary-dark: #8A9AA8;    /* Darker light blue */
+  --color-secondary-light: #C5D3DD;   /* Lighter blue */
 
-  /* Colors - Semantic */
+  /* Accent colors - Beige/Cream */
+  --color-accent: #E1D9BC;            /* Beige */
+  --color-accent-light: #F0F0DB;      /* Cream/light beige */
+  
+  /* Keep semantic colors the same */
   --color-success: #10B981;
   --color-success-light: #D1FAE5;
   --color-warning: #F59E0B;
@@ -316,13 +320,14 @@ a {
 }
 
 .btn-primary {
-  background: var(--color-primary-gradient);
+  background: var(--color-primary);
   color: var(--color-white);
   box-shadow: var(--shadow-sm);
 }
 
 .btn-primary:hover {
   box-shadow: var(--shadow-md);
+  background: var(--color-primary-light);
   filter: brightness(1.05);
 }
 
@@ -594,7 +599,7 @@ a {
   overflow-x: auto;
   background: var(--color-white);
   position: sticky;
-  top: 60px;
+  top: 100px;
   z-index: var(--z-sticky);
   box-shadow: var(--shadow-sm);
   -webkit-overflow-scrolling: touch;

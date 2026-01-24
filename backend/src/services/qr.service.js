@@ -155,7 +155,7 @@ class QRService {
         where: {
           table_id: tableId,
           restaurant_id: restaurantId,
-          status: ['pending', 'confirmed', 'preparing'] // Active statuses
+          status: ['pending', 'confirmed', 'preparing', 'ready', 'served'] // Active statuses including served
         },
         order: [['created_at', 'DESC']]
       });
@@ -294,8 +294,8 @@ class QRService {
         };
       }
 
-      // Check if order is still active
-      const activeStatuses = ['pending', 'confirmed', 'preparing', 'ready'];
+      // Check if order is still active (allow "served" status for payment)
+      const activeStatuses = ['pending', 'confirmed', 'preparing', 'ready', 'served'];
       if (!activeStatuses.includes(guest.order.status)) {
         return {
           success: false,

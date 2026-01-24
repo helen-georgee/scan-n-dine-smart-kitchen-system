@@ -21,9 +21,37 @@ const CustomerUI = {
 
     // Check if we have existing session
     if (AppState.user.sessionToken) {
+      console.log('[CustomerUI] Existing session found, loading order...');
       const success = await AppState.loadOrder();
+      
       if (success) {
         await AppState.loadMenu(AppState.user.restaurantSlug);
+        
+        // ===== FIX: Check order status and route accordingly =====
+        const orderStatus = AppState.currentOrder?.status;
+        const hasSubmitted = AppState.hasSubmittedItems();
+        
+        console.log('[CustomerUI] Order status:', orderStatus, '| Has submitted:', hasSubmitted);
+        
+       // If order is served or in progress, show order tracking
+      if (orderStatus === 'served' || orderStatus === 'ready' || orderStatus === 'preparing' || orderStatus === 'confirmed') {
+        console.log('[CustomerUI] Order in progress, showing tracking page');
+        // Force reload order one more time to ensure we have latest status
+        await AppState.loadOrder();
+        this.showOrderStatus();
+        return;
+      }
+
+      // If has submitted items but still pending, show tracking
+      if (hasSubmitted) {
+        console.log('[CustomerUI] Has submitted items, showing tracking page');
+        // Force reload order one more time to ensure we have latest status
+        await AppState.loadOrder();
+        this.showOrderStatus();
+        return;
+      }
+        
+        // Otherwise show menu
         this.showMenu();
         return;
       }
@@ -88,11 +116,39 @@ const CustomerUI = {
     });
 
     SocketClient.onOrderStatusUpdated((data) => {
-      AppState.currentOrder.status = data.status;
-      if (this.currentView === 'order-status') {
-        this.showOrderStatus();
+      console.log('[CustomerUI] ===== ORDER STATUS UPDATED =====');
+      console.log('[CustomerUI] New status:', data.status);
+      console.log('[CustomerUI] Current view:', this.currentView);
+      
+      // Update the status in AppState
+      if (AppState.currentOrder) {
+        AppState.currentOrder.status = data.status;
+        AppState.save();
       }
-      App.showToast(data.message || `Order ${data.status}`, 'info');
+      
+      // IMPORTANT: Reload order data to get full updated order
+      AppState.loadOrder().then(() => {
+        // Refresh the view based on where user is
+        if (this.currentView === 'order-status') {
+          console.log('[CustomerUI] Refreshing order status view');
+          this.showOrderStatus(); // Auto-refresh tracking page
+        } else if (this.currentView === 'menu') {
+          // If status changed to 'served' while browsing menu, show notification
+          if (data.status === 'served') {
+            App.showToast('🎉 Your order is ready! You can now pay.', 'success', 5000);
+          }
+        }
+      });
+      
+      // Show toast notification
+      const statusMessages = {
+        confirmed: 'Order confirmed by kitchen',
+        preparing: '👨‍🍳 Your order is being prepared',
+        ready: '✅ Your order is ready!',
+        served: '🎉 Order served - Payment available now'
+      };
+      
+      App.showToast(statusMessages[data.status] || `Order ${data.status}`, 'info', 3000);
     });
 
     // IMPORTANT: When order is submitted by ANY guest
@@ -161,7 +217,7 @@ const CustomerUI = {
             <h1 class="page-title" style="margin-bottom: var(--space-1);">Menu</h1>
             <p class="page-subtitle" style="margin: 0;">Table ${AppState.currentTable.tableNumber} • ${AppState.user.guestName}</p>
           </div>
-          <button class="btn btn-secondary" id="trackOrderBtn" style="background: white; color: #FF6B35; font-weight: 600; border: 2px solid #FF6B35; padding: 10px 20px; border-radius: 24px; cursor: pointer; font-size: 14px; white-space: nowrap; box-shadow: 0 2px 8px rgba(255, 107, 53, 0.15); transition: all 0.2s;">
+          <button class="btn btn-secondary" id="trackOrderBtn" style="background: white; color: #30364F; font-weight: 600; border: 2px solid #ACBAC4; padding: 10px 20px; border-radius: 24px; cursor: pointer; font-size: 14px; white-space: nowrap; box-shadow: 0 2px 8px rgba(48, 54, 79, 0.15); transition: all 0.2s;">
             ${hasSubmittedItems ? '📦 Track Order' : '📋 Order Status'}
           </button>
         </div>
@@ -531,6 +587,14 @@ const CustomerUI = {
     console.log('[CustomerUI] showOrderStatus called');
     this.currentView = 'order-status';
     const order = AppState.currentOrder;
+     // ===== DEBUG LOGGING =====
+    console.log('[CustomerUI] Full order object:', order);
+    console.log('[CustomerUI] Order status:', order?.status);
+    console.log('[CustomerUI] Order items:', order?.items);
+    console.log('[CustomerUI] Submitted items count:', AppState.getSubmittedItems().length);
+
+    console.log('[DEBUG] Order status:', order.status); 
+    console.log('[DEBUG] Should show payment?', order.status === 'served'); 
 
     if (!order) {
       console.log('[CustomerUI] No order found, showing menu');
@@ -690,36 +754,85 @@ const CustomerUI = {
 
   showPayment() {
     App.showModal(
-      'Complete Payment',
+      'Choose Payment Method',
       `
-        <div style="text-align: center; padding: var(--space-6);">
-          <div style="font-size: 4rem; margin-bottom: var(--space-4);">💳</div>
-          <h3 style="font-size: var(--font-size-xl); margin-bottom: var(--space-4);">
-            Total Amount: ${App.formatCurrency(AppState.currentOrder.total_amount)}
+        <div style="text-align: center; padding: var(--space-4);">
+          <h3 style="font-size: var(--font-size-xl); margin-bottom: var(--space-6); color: var(--color-gray-700);">
+            Total Amount: <span style="color: #30364F; font-weight: bold;">${App.formatCurrency(AppState.currentOrder.total_amount)}</span>
           </h3>
-          <p style="color: var(--color-gray-600);">
-            Payment integration coming soon. Click below to end session.
+          
+          <div style="display: flex; flex-direction: column; gap: var(--space-4); margin-bottom: var(--space-4);">
+            <button class="btn btn-primary btn-block btn-lg" onclick="CustomerUI.payWithCard()" style="padding: var(--space-6); font-size: var(--font-size-lg); background: #30364F;">
+              💳 Pay with Card
+            </button>
+            <button class="btn btn-outline btn-block btn-lg" onclick="CustomerUI.payWithCash()" style="padding: var(--space-6); font-size: var(--font-size-lg); border: 2px solid #30364F; color: #30364F;">
+              💵 Pay with Cash
+            </button>
+          </div>
+          
+          <p style="font-size: var(--font-size-sm); color: var(--color-gray-500); margin-top: var(--space-4);">
+            Select your preferred payment method
           </p>
         </div>
       `,
       {
         buttons: [
-          { text: 'Cancel', primary: false },
-          { text: '✓ Complete Payment', primary: true, onClick: 'CustomerUI.completePayment()' }
-        ]
+          { text: 'Cancel', primary: false }
+        ],
+        closeOnOverlay: true
       }
     );
   },
 
+  async payWithCard() {
+    App.hideModal();
+    App.showLoading('Processing card payment...');
+    
+    // Simulate card payment processing
+    setTimeout(async () => {
+      await this.completePayment();
+    }, 2000);
+  },
+
+  async payWithCash() {
+    App.hideModal();
+    App.showModal(
+      'Cash Payment',
+      `
+        <div style="text-align: center; padding: var(--space-6);">
+          <div style="font-size: 4rem; margin-bottom: var(--space-4);">💵</div>
+          <h3 style="font-size: var(--font-size-xl); margin-bottom: var(--space-4); color: #30364F;">
+            Total: ${App.formatCurrency(AppState.currentOrder.total_amount)}
+          </h3>
+          <p style="color: var(--color-gray-600); margin-bottom: var(--space-6);">
+            Please proceed to the cashier counter to complete your payment
+          </p>
+          <div style="font-size: var(--font-size-sm); color: var(--color-gray-700); background: #FEF3C7; padding: var(--space-4); border-radius: 12px; border-left: 4px solid #F59E0B;">
+            <strong>⚠️ Show this screen to the cashier</strong><br>
+            <span style="font-size: var(--font-size-xs); color: var(--color-gray-600);">Order #${AppState.currentOrder.order_number}</span>
+          </div>
+        </div>
+      `,
+      {
+        buttons: [
+          { text: 'Cancel', primary: false },
+          { text: 'Payment Completed ✓', primary: true, onClick: 'CustomerUI.completePayment()' }
+        ]
+      }
+    );
+  },
   async completePayment() {
     App.hideModal();
     App.showLoading('Processing payment...');
 
     try {
-      const response = await API.completeOrder(AppState.currentTable.orderId);
+      const response = await API.completeOrder(AppState.currentTable.orderId, AppState.user.sessionToken);
 
       if (response.status === 'success') {
         App.hideLoading();
+        
+        // Store order number before clearing
+        const orderNumber = AppState.currentOrder.order_number;
         
         // Clear session storage
         sessionStorage.clear();
@@ -743,7 +856,7 @@ const CustomerUI = {
                 Your payment has been processed successfully.
               </p>
               <p style="font-size: var(--font-size-base); color: var(--color-gray-500); margin-top: var(--space-4);">
-                Order #${order.order_number}
+                Order #${orderNumber}
               </p>
               <div style="margin-top: var(--space-8); padding: var(--space-6); background: var(--color-gray-50); border-radius: 12px;">
                 <p style="color: var(--color-gray-600); font-size: var(--font-size-base);">

@@ -53,6 +53,9 @@ export const getOrderBySession = catchAsync(async (req, res, next) => {
     return next(new AppError(validation.error, 401));
   }
 
+  console.log('[getOrderBySession] Session validated for guest:', validation.guest.guestName);
+  console.log('[getOrderBySession] Order ID:', validation.guest.orderId);
+
   // Get full order details with ALL items
   const order = await Order.findByPk(validation.guest.orderId, {
     include: [
@@ -94,6 +97,17 @@ export const getOrderBySession = catchAsync(async (req, res, next) => {
     return next(ErrorTypes.NotFound('Order'));
   }
 
+  console.log('[getOrderBySession] Order found:', order.order_id);
+  console.log('[getOrderBySession] Order status:', order.status);
+  console.log('[getOrderBySession] Total items count:', order.items?.length);
+
+  // Log each item's status
+  if (order.items) {
+    order.items.forEach((item, index) => {
+      console.log(`[getOrderBySession] Item ${index + 1}: ${item.menuItem.name}, status: ${item.item_status}`);
+    });
+  }
+
   // Separate items into cart (pending) and submitted
   const allItems = order.items || [];
   const cartItems = allItems.filter(item => item.item_status === 'pending');
@@ -116,7 +130,6 @@ export const getOrderBySession = catchAsync(async (req, res, next) => {
     }
   });
 });
-
 /**
  * Add item to order
  * POST /api/orders/items
@@ -510,7 +523,21 @@ export const getAllOrders = catchAsync(async (req, res, next) => {
   const whereClause = { restaurant_id };
 
   if (status) {
-    whereClause.status = status;
+    // Handle comma-separated string from query params
+    if (typeof status === 'string' && status.includes(',')) {
+      // Split comma-separated values into array for Sequelize
+      const { Op } = await import('sequelize');
+      whereClause.status = {
+        [Op.in]: status.split(',').map(s => s.trim())
+      };
+    } else if (Array.isArray(status)) {
+      const { Op } = await import('sequelize');
+      whereClause.status = {
+        [Op.in]: status
+      };
+    } else {
+      whereClause.status = status;
+    }
   }
 
   if (table_id) {
@@ -665,12 +692,38 @@ async function recalculateOrderTotals(orderId) {
 
 export const completeOrder = catchAsync(async (req, res, next) => {
   const { orderId } = req.params;
+  const { sessionToken } = req.body;
+
+  console.log('[completeOrder] Received request for order:', orderId);
+  console.log('[completeOrder] Session token:', sessionToken);
+
+  // Validate session token if provided (customer payment)
+  if (sessionToken) {
+    const validation = await QRService.validateGuestSession(sessionToken);
+    if (!validation.success) {
+      return next(new AppError(validation.error, 401));
+    }
+
+    // Verify orderId matches guest's order
+    if (validation.guest.orderId !== parseInt(orderId)) {
+      return next(ErrorTypes.Forbidden('Access denied'));
+    }
+    
+    console.log('[completeOrder] Guest validated:', validation.guest.guestName);
+  }
 
   // Get order
   const order = await Order.findByPk(orderId);
 
   if (!order) {
     return next(ErrorTypes.NotFound('Order'));
+  }
+
+  console.log('[completeOrder] Current order status:', order.status);
+
+  // Verify order is ready for completion (must be served first)
+  if (order.status !== 'served') {
+    return next(ErrorTypes.BadRequest(`Order must be served before completion. Current status: ${order.status}`));
   }
 
   // Update order status
@@ -680,18 +733,24 @@ export const completeOrder = catchAsync(async (req, res, next) => {
     completed_at: new Date()
   });
 
+  console.log('[completeOrder] Order marked as completed');
+
   // Reset table to available
   await Table.update(
     { status: 'available' },
     { where: { table_id: order.table_id } }
   );
 
-  // Emit socket event
+  console.log('[completeOrder] Table reset to available');
+
+  // Emit socket event to all guests at table
   const io = req.app.get('io');
   io.to(`order-${orderId}`).emit('order-completed', {
     orderId,
     message: 'Thank you! Your session has ended.'
   });
+
+  console.log('[completeOrder] Socket event emitted');
 
   res.status(200).json({
     status: 'success',

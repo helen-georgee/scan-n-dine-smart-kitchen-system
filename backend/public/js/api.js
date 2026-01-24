@@ -178,8 +178,29 @@ const API = {
    * Get all orders (with filters)
    */
   async getAllOrders(filters = {}) {
-    const params = new URLSearchParams(filters);
-    return this.call(`/orders?${params}`, 'GET', null, true);
+    const params = new URLSearchParams();
+    
+    if (filters.status) {
+      // Handle array of statuses correctly
+      if (Array.isArray(filters.status)) {
+        filters.status.forEach(s => params.append('status', s));
+      } else {
+        params.append('status', filters.status);
+      }
+    }
+    
+    if (filters.table_id) {
+      params.append('table_id', filters.table_id);
+    }
+    
+    if (filters.date) {
+      params.append('date', filters.date);
+    }
+    
+    const queryString = params.toString();
+    const endpoint = queryString ? `/orders?${queryString}` : '/orders';
+    
+    return this.call(endpoint, 'GET', null, true);
   },
 
   /**
@@ -200,10 +221,8 @@ const API = {
     return this.call('/auth/login', 'POST', { email, password });
   },
 
-  async completeOrder(orderId) {
-  return this.request(`/api/orders/${orderId}/complete`, {
-    method: 'PATCH'
-  });
+  async completeOrder(orderId, sessionToken) {
+    return this.call(`/orders/${orderId}/complete`, 'PATCH', { sessionToken }, false);
   },
 
   /**
