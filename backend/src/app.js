@@ -114,6 +114,31 @@ app.get('/r/:slug/table/:qrToken', (req, res) => {
   });
 });
 
+// Short URL handler (e.g., http://localhost:3000/mcdonalds-cairo-downtown-T1-...)
+app.get('/:qrToken', (req, res, next) => {
+  const token = req.params.qrToken;
+  console.log(`🔍 Short URL request: ${token}`);
+  
+  // Custom regex to match the token format (slug-Tnumber-random)
+  // Updated to allow all alphanumeric characters in the random part
+  const tokenRegex = /^[a-z0-9-]+-T\d+-[a-z0-9]+$/i;
+  const isMatch = tokenRegex.test(token);
+  console.log(`🎯 Regex match: ${isMatch}`);
+  
+  if (isMatch) {
+    const slug = token.split('-T')[0];
+    return res.render('customer', {
+      title: 'Welcome',
+      apiUrl: process.env.API_URL || 'http://localhost:3000',
+      qrToken: token,
+      restaurantSlug: slug
+    });
+  }
+  
+  // If no match, move to next route (e.g., 404)
+  next();
+});
+
 // ============================================
 // API ROUTES
 // ============================================

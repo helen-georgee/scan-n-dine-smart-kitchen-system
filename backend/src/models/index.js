@@ -25,12 +25,18 @@ const sequelize = new Sequelize(
     host: process.env.PG_HOST,
     port: process.env.PG_PORT || 5432,
     dialect: 'postgres',
+    dialectOptions: {
+      ssl: {
+        require: true,
+        rejectUnauthorized: false
+      }
+    },
     logging: process.env.NODE_ENV === 'development' ? console.log : false,
     pool: {
-      max: 5,
-      min: 0,
-      acquire: 30000,
-      idle: 10000
+      max: 3, // Reduced from 5
+      min: 1,
+      acquire: 60000, // Wait up to 60s to acquire connection
+      idle: 5000     // Release idle connections after 5s
     },
     define: {
       timestamps: false, // We're using custom created_at/updated_at

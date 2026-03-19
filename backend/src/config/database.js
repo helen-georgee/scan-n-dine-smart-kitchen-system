@@ -7,6 +7,9 @@ dotenv.config();
 const { Pool } = pg;
 
 // Create a connection pool (better than single client for multiple requests)
+console.log(`🔌 Database Host: ${process.env.PG_HOST}`);
+console.log(`🔌 Database Port: ${process.env.PG_PORT}`);
+
 const pool = new Pool({
   user: process.env.PG_USER,
   host: process.env.PG_HOST,
@@ -14,10 +17,16 @@ const pool = new Pool({
   password: process.env.PG_PASSWORD,
   port: process.env.PG_PORT,
   
-  // Connection pool settings
-  max: 20, // Maximum number of clients in the pool
-  idleTimeoutMillis: 1200000, // Close idle clients after 120 seconds
-  connectionTimeoutMillis: 2000, // Return error after 2 seconds if no connection available
+  // Supabase requires SSL
+  ssl: {
+    rejectUnauthorized: false
+  },
+
+  // Connection pool settings optimized for Supabase Free Tier
+  max: 5, // Reduced from 20 to avoid oversaturating the pooler
+  idleTimeoutMillis: 10000, // Close idle clients after 10 seconds
+  connectionTimeoutMillis: 10000, // Wait up to 10s to connect
+  statement_timeout: 30000, // Fail queries that take > 30s
 });
 
 // Test the connection on startup
