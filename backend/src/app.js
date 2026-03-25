@@ -50,6 +50,9 @@ app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 // Serve static files from public directory
 app.use(express.static(path.join(__dirname, '../public')));
 
+// Serve new modern frontend
+app.use('/modern', express.static(path.join(__dirname, '../../frontend')));
+
 // ============================================
 // HOME PAGE ROUTE
 // ============================================

@@ -1,0 +1,9 @@
+{
+  "name": "restaurant-system",
+  "version": "1.0.0",
+  "description": "Multi-restaurant QR ordering system",
+  "scripts": {
+    "start": "npm start --prefix backend",
+    "dev": "npm start --prefix backend"
+  }
+}
