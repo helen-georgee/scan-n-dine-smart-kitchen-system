@@ -208,16 +208,33 @@ const CustomerUI = {
     
     console.log('[CustomerUI] Cart items:', cart.length);
     console.log('[CustomerUI] Has submitted items:', hasSubmittedItems);
-    console.log('[DEBUG] hasSubmittedItems:', hasSubmittedItems);
+
+    // Inject Dynamic Branding
+    if (AppState.restaurant) {
+      if (AppState.restaurant.primaryColor) {
+        document.documentElement.style.setProperty('--color-primary', AppState.restaurant.primaryColor);
+      }
+      if (AppState.restaurant.secondaryColor) {
+        document.documentElement.style.setProperty('--color-secondary', AppState.restaurant.secondaryColor);
+        document.documentElement.style.setProperty('--color-gray-50', AppState.restaurant.secondaryColor); // Optionally map to backgrounds too
+      }
+      if (AppState.restaurant.fontFamily) {
+        document.documentElement.style.setProperty('--font-family-base', `"${AppState.restaurant.fontFamily}", -apple-system, system-ui, sans-serif`);
+      }
+    }
+
+    const logoHtml = AppState.restaurant?.logoUrl 
+      ? `<img src="${AppState.restaurant.logoUrl}" alt="${AppState.restaurant.name}" style="height: 48px; object-fit: contain; border-radius: 8px;">`
+      : `<h1 class="page-title" style="margin-bottom: 0;">${AppState.restaurant?.name || 'Menu'}</h1>`;
 
     app.innerHTML = `
       <div class="page">
-        <div class="page-header" style="display: flex; justify-content: space-between; align-items: center; padding: var(--space-6) var(--space-4);">
-          <div>
-            <h1 class="page-title" style="margin-bottom: var(--space-1);">Menu</h1>
-            <p class="page-subtitle" style="margin: 0;">Table ${AppState.currentTable.tableNumber} • ${AppState.user.guestName}</p>
+        <div class="page-header" style="display: flex; justify-content: space-between; align-items: center; padding: var(--space-6) var(--space-4); border-bottom: 1px solid var(--color-gray-200);">
+          <div style="display: flex; flex-direction: column; gap: var(--space-2);">
+            ${logoHtml}
+            <p class="page-subtitle" style="margin: 0; font-weight: 500;">Table ${AppState.currentTable.tableNumber} • ${AppState.user.guestName}</p>
           </div>
-          <button class="btn btn-secondary" id="trackOrderBtn" style="background: white; color: #30364F; font-weight: 600; border: 2px solid #ACBAC4; padding: 10px 20px; border-radius: 24px; cursor: pointer; font-size: 14px; white-space: nowrap; box-shadow: 0 2px 8px rgba(48, 54, 79, 0.15); transition: all 0.2s;">
+          <button class="btn btn-secondary" id="trackOrderBtn" style="background: white; color: var(--color-primary); font-weight: 600; border: 2px solid var(--color-primary); padding: 10px 20px; border-radius: 24px; cursor: pointer; font-size: 14px; white-space: nowrap; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05); transition: all 0.2s;">
             ${hasSubmittedItems ? '📦 Track Order' : '📋 Order Status'}
           </button>
         </div>

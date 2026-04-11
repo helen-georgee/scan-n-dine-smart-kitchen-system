@@ -90,7 +90,7 @@ class QRService {
         include: [{
           model: Restaurant,
           as: 'restaurant',
-          attributes: ['restaurant_id', 'name', 'slug', 'logo_url', 'primary_color', 'currency', 'is_active']
+          attributes: ['restaurant_id', 'name', 'slug', 'logo_url', 'primary_color', 'secondary_color', 'font_family', 'currency', 'is_active']
         }]
       });
 
@@ -132,6 +132,8 @@ class QRService {
           slug: table.restaurant.slug,
           logoUrl: table.restaurant.logo_url,
           primaryColor: table.restaurant.primary_color,
+          secondaryColor: table.restaurant.secondary_color,
+          fontFamily: table.restaurant.font_family,
           currency: table.restaurant.currency
         }
       };

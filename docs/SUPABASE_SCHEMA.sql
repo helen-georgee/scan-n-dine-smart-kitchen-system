@@ -67,6 +67,8 @@ CREATE TABLE restaurants (
     slug VARCHAR(100) UNIQUE NOT NULL,
     logo_url TEXT,
     primary_color VARCHAR(7) DEFAULT '#000000',
+    secondary_color VARCHAR(7) DEFAULT '#FFFFFF',
+    font_family VARCHAR(50) DEFAULT 'Inter',
     contact_email VARCHAR(255),
     contact_phone VARCHAR(20),
     address TEXT,

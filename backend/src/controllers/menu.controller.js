@@ -14,7 +14,7 @@ export const getMenuByRestaurant = catchAsync(async (req, res, next) => {
 
   // Get restaurant ID from slug (middleware already verified it exists)
   const restaurantResult = await query(
-    'SELECT restaurant_id, name, slug FROM restaurants WHERE slug = $1 AND is_active = true',
+    'SELECT restaurant_id, name, slug, primary_color, secondary_color, font_family, logo_url FROM restaurants WHERE slug = $1 AND is_active = true',
     [slug]
   );
 
@@ -52,7 +52,11 @@ export const getMenuByRestaurant = catchAsync(async (req, res, next) => {
       restaurant: {
         restaurantId: restaurant.restaurant_id,
         name: restaurant.name,
-        slug: restaurant.slug
+        slug: restaurant.slug,
+        primaryColor: restaurant.primary_color,
+        secondaryColor: restaurant.secondary_color,
+        fontFamily: restaurant.font_family,
+        logoUrl: restaurant.logo_url
       },
       menuItems: menuResult.rows.map(item => ({
         menuItemId: item.menu_item_id,
