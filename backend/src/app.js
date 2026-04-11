@@ -107,6 +107,13 @@ app.get('/kitchen', (req, res) => {
   });
 });
 
+app.get('/super-admin', (req, res) => {
+  res.render('super-admin', {
+    title: 'Super Admin Dashboard',
+    apiUrl: process.env.API_URL || 'http://localhost:3000'
+  });
+});
+
 // QR redirect route (customer scans QR code)
 app.get('/r/:slug/table/:qrToken', (req, res) => {
   res.render('customer', {

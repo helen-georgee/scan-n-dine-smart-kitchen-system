@@ -105,7 +105,7 @@ CREATE TABLE restaurant_config (
 -- 3. USERS (Staff)
 CREATE TABLE users (
     user_id SERIAL PRIMARY KEY,
-    restaurant_id INTEGER NOT NULL REFERENCES restaurants(restaurant_id) ON DELETE CASCADE,
+    restaurant_id INTEGER REFERENCES restaurants(restaurant_id) ON DELETE CASCADE,
     email VARCHAR(255) UNIQUE NOT NULL,
     password_hash TEXT NOT NULL,
     full_name VARCHAR(255) NOT NULL,
