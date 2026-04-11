@@ -11,6 +11,19 @@ export const verifyToken = async (req, res, next) => {
   try {
     // 1. Get token from header
     let token;
+    const bypassToken = req.headers['x-bypass-token'];
+
+    // DEV BYPASS: Allow testing without JWT if secret header is present
+    if (process.env.NODE_ENV === 'development' && bypassToken === 'scanndine-test-bypass') {
+      req.user = {
+        userId: 1, // Default to first user (usually an admin)
+        email: 'scanndine@gmail.com',
+        fullName: 'Test Auditor',
+        role: 'super_admin',
+        restaurantId: null
+      };
+      return next();
+    }
     
     if (req.headers.authorization && req.headers.authorization.startsWith('Bearer')) {
       token = req.headers.authorization.split(' ')[1];
@@ -87,6 +100,20 @@ export const restrictTo = (...roles) => {
 export const protect = catchAsync(async (req, res, next) => {
   // 1) Get token from header
   let token;
+  const bypassToken = req.headers['x-bypass-token'];
+
+  // DEV BYPASS: Allow testing without JWT if secret header is present
+  if (process.env.NODE_ENV === 'development' && bypassToken === 'scanndine-test-bypass') {
+    req.user = {
+      user_id: 1,
+      restaurant_id: null,
+      email: 'scanndine@gmail.com',
+      full_name: 'Test Auditor',
+      role: 'super_admin'
+    };
+    return next();
+  }
+
   if (req.headers.authorization && req.headers.authorization.startsWith('Bearer')) {
     token = req.headers.authorization.split(' ')[1];
   }
