@@ -30,59 +30,50 @@ export const initializeSocket = (server) => {
   io.on("connection", (socket) => {
     console.log(`✅ Socket connected: ${socket.id}`);
 
-    // ============================================
-    // ROOM MANAGEMENT
-    // ============================================
-
     /**
-     * Join restaurant room (for all updates related to a restaurant)
-     * Used by: Admin, Cashier, Kitchen staff
+     * Join order room (for customer-specific updates)
      */
-    socket.on("join:restaurant", (restaurantId) => {
-      const room = `restaurant:${restaurantId}`;
+    socket.on("join-order", ({ orderId }) => {
+      const room = `order-${orderId}`;
       socket.join(room);
-      console.log(`👥 Socket ${socket.id} joined ${room}`);
-      socket.emit("joined:restaurant", { restaurantId, room });
+      console.log(`📦 Socket ${socket.id} joined ${room}`);
+      socket.emit("joined-order", { orderId, room });
     });
 
     /**
-     * Join table room (for customer-specific updates)
-     * Used by: Customers at a specific table
+     * Join kitchen room
      */
-    socket.on("join:table", ({ restaurantId, tableId }) => {
-      const room = `table:${restaurantId}:${tableId}`;
-      socket.join(room);
-      console.log(`🪑 Socket ${socket.id} joined ${room}`);
-      socket.emit("joined:table", { restaurantId, tableId, room });
-    });
-
-    /**
-     * Join kitchen room (for kitchen-specific updates)
-     * Used by: Kitchen staff
-     */
-    socket.on("join:kitchen", (restaurantId) => {
-      const room = `kitchen:${restaurantId}`;
+    socket.on("join-kitchen", ({ restaurantId }) => {
+      const room = `restaurant-${restaurantId}-kitchen`;
       socket.join(room);
       console.log(`👨‍🍳 Socket ${socket.id} joined ${room}`);
-      socket.emit("joined:kitchen", { restaurantId, room });
+      socket.emit("joined-kitchen", { restaurantId, room });
     });
 
     /**
-     * Join cashier room (for cashier-specific updates)
-     * Used by: Cashier staff
+     * Join cashier room
      */
-    socket.on("join:cashier", (restaurantId) => {
-      const room = `cashier:${restaurantId}`;
+    socket.on("join-cashier", ({ restaurantId }) => {
+      const room = `restaurant-${restaurantId}-cashier`;
       socket.join(room);
       console.log(`💰 Socket ${socket.id} joined ${room}`);
-      socket.emit("joined:cashier", { restaurantId, room });
+      socket.emit("joined-cashier", { restaurantId, room });
+    });
+
+    /**
+     * Generic join for restaurant room
+     */
+    socket.on("join-restaurant", ({ restaurantId }) => {
+      const room = `restaurant-${restaurantId}`;
+      socket.join(room);
+      console.log(`👥 Socket ${socket.id} joined ${room}`);
     });
 
     // ============================================
     // LEAVE ROOMS
     // ============================================
 
-    socket.on("leave:room", (room) => {
+    socket.on("leave-room", (room) => {
       socket.leave(room);
       console.log(`👋 Socket ${socket.id} left ${room}`);
     });
@@ -125,7 +116,7 @@ export const initializeSocket = (server) => {
  * @param {object} data - Event data
  */
 export const emitToRestaurant = (io, restaurantId, event, data) => {
-  const room = `restaurant:${restaurantId}`;
+  const room = `restaurant-${restaurantId}`;
   io.to(room).emit(event, data);
   console.log(`📡 Emitted ${event} to ${room}`);
 };
@@ -139,9 +130,8 @@ export const emitToRestaurant = (io, restaurantId, event, data) => {
  * @param {object} data - Event data
  */
 export const emitToTable = (io, restaurantId, tableId, event, data) => {
-  const room = `table:${restaurantId}:${tableId}`;
+  const room = `restaurant-${restaurantId}`;
   io.to(room).emit(event, data);
-  console.log(`📡 Emitted ${event} to ${room}`);
 };
 
 /**
@@ -152,7 +142,7 @@ export const emitToTable = (io, restaurantId, tableId, event, data) => {
  * @param {object} data - Event data
  */
 export const emitToKitchen = (io, restaurantId, event, data) => {
-  const room = `kitchen:${restaurantId}`;
+  const room = `restaurant-${restaurantId}-kitchen`;
   io.to(room).emit(event, data);
   console.log(`📡 Emitted ${event} to ${room}`);
 };
@@ -165,7 +155,7 @@ export const emitToKitchen = (io, restaurantId, event, data) => {
  * @param {object} data - Event data
  */
 export const emitToCashier = (io, restaurantId, event, data) => {
-  const room = `cashier:${restaurantId}`;
+  const room = `restaurant-${restaurantId}-cashier`;
   io.to(room).emit(event, data);
   console.log(`📡 Emitted ${event} to ${room}`);
 };

@@ -15,7 +15,7 @@ const SuperAdminUI = {
     this.bindEvents();
 
     // Check for tokens
-    const storedToken = localStorage.getItem('token');
+    const storedToken = sessionStorage.getItem('token') || sessionStorage.getItem('authToken');
     if (storedToken) {
       if (typeof API !== 'undefined') {
         // Use global API object
@@ -61,19 +61,128 @@ const SuperAdminUI = {
     if (this.els.primaryActionBtn) {
       this.els.primaryActionBtn.addEventListener('click', () => {
         if (this.currentView === 'restaurants') {
-          this.showCreateRestaurantModal();
+          this.openModal('restaurantModal');
         } else if (this.currentView === 'users') {
-          this.showCreateUserModal();
+          this.openModal('userModal');
         }
       });
+    }
+
+    // Modal close events
+    document.querySelectorAll('.close-modal, .close-modal-btn').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        const modal = e.target.closest('.sa-modal-overlay');
+        if (modal) modal.style.display = 'none';
+      });
+    });
+
+    // Form Submissions
+    document.getElementById('restaurantForm')?.addEventListener('submit', (e) => this.handleCreateRestaurant(e));
+    document.getElementById('userForm')?.addEventListener('submit', (e) => this.handleCreateUser(e));
+  },
+
+  openModal(modalId) {
+    const modal = document.getElementById(modalId);
+    if (modal) {
+      modal.style.display = 'flex';
+      // Reset forms/errors
+      const form = modal.querySelector('form');
+      if (form) form.reset();
+      const error = modal.querySelector('.alert-error');
+      if (error) error.style.display = 'none';
+
+      // Special handling for user modal: populate restaurants
+      if (modalId === 'userModal') {
+        this.populateRestaurantSelect();
+      }
+    }
+  },
+
+  populateRestaurantSelect() {
+    const select = document.getElementById('restaurantSelect');
+    if (!select) return;
+
+    select.innerHTML = '<option value="">-- Choose Restaurant --</option>';
+    this.restaurants.forEach(r => {
+      const opt = document.createElement('option');
+      opt.value = r.restaurant_id;
+      opt.textContent = r.name;
+      select.appendChild(opt);
+    });
+  },
+
+  async handleCreateRestaurant(e) {
+    e.preventDefault();
+    const formData = new FormData(e.target);
+    const data = Object.fromEntries(formData.entries());
+    const errorEl = document.getElementById('restaurantError');
+
+    this.showLoading();
+    try {
+      const response = await fetch(`${window.API_URL}/api/superadmin/restaurants`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${sessionStorage.getItem('token') || sessionStorage.getItem('authToken')}`
+        },
+        body: JSON.stringify(data)
+      });
+      const result = await response.json();
+      this.hideLoading();
+
+      if (response.ok) {
+        document.getElementById('restaurantModal').style.display = 'none';
+        this.loadRestaurants();
+      } else {
+        errorEl.textContent = result.message || 'Failed to create restaurant';
+        errorEl.style.display = 'block';
+      }
+    } catch (err) {
+      this.hideLoading();
+      errorEl.textContent = err.message;
+      errorEl.style.display = 'block';
+    }
+  },
+
+  async handleCreateUser(e) {
+    e.preventDefault();
+    const formData = new FormData(e.target);
+    const data = Object.fromEntries(formData.entries());
+    const errorEl = document.getElementById('userError');
+
+    this.showLoading();
+    try {
+      const response = await fetch(`${window.API_URL}/api/superadmin/users`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${sessionStorage.getItem('token') || sessionStorage.getItem('authToken')}`
+        },
+        body: JSON.stringify(data)
+      });
+      const result = await response.json();
+      this.hideLoading();
+
+      if (response.ok) {
+        document.getElementById('userModal').style.display = 'none';
+        this.loadUsers();
+      } else {
+        errorEl.textContent = result.message || 'Failed to create user';
+        errorEl.style.display = 'block';
+      }
+    } catch (err) {
+      this.hideLoading();
+      errorEl.textContent = err.message;
+      errorEl.style.display = 'block';
     }
   },
 
   async verifySession() {
     this.showLoading();
     try {
+      const token = sessionStorage.getItem('token') || sessionStorage.getItem('authToken');
       const response = await fetch(`${window.API_URL}/api/auth/me`, {
-        headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` }
+        headers: { 'Authorization': `Bearer ${token}` }
       });
       const result = await response.json();
       
@@ -106,8 +215,8 @@ const SuperAdminUI = {
       this.hideLoading();
 
       if (response.status === 'success' && response.data.user.role === 'super_admin') {
-        localStorage.setItem('token', response.data.token);
-        localStorage.setItem('user', JSON.stringify(response.data.user));
+        sessionStorage.setItem('token', response.data.token);
+        sessionStorage.setItem('user', JSON.stringify(response.data.user));
         this.showApp();
       } else {
         this.els.loginError.textContent = 'Unauthorized. Super Admin access required.';
@@ -121,8 +230,9 @@ const SuperAdminUI = {
   },
 
   handleLogout() {
-    localStorage.removeItem('token');
-    localStorage.removeItem('user');
+    sessionStorage.removeItem('token');
+    sessionStorage.removeItem('authToken');
+    sessionStorage.removeItem('user');
     location.reload();
   },
 
@@ -154,8 +264,9 @@ const SuperAdminUI = {
   async loadRestaurants() {
     this.els.contentArea.innerHTML = '<p>Loading restaurants...</p>';
     try {
+      const token = sessionStorage.getItem('token') || sessionStorage.getItem('authToken');
       const response = await fetch(`${window.API_URL}/api/superadmin/restaurants`, {
-        headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` }
+        headers: { 'Authorization': `Bearer ${token}` }
       });
       const data = await response.json();
       
@@ -195,7 +306,7 @@ const SuperAdminUI = {
 
     this.restaurants.forEach(rest => {
       html += `
-        <tr>
+        <tr class="clickable-row" data-id="${rest.restaurant_id}">
           <td>#${rest.restaurant_id}</td>
           <td style="font-weight: 600;">${rest.name}</td>
           <td><code>${rest.slug}</code></td>
@@ -216,13 +327,108 @@ const SuperAdminUI = {
 
     html += `</tbody></table>`;
     this.els.contentArea.innerHTML = html;
+
+    // Attach listeners
+    this.els.contentArea.querySelectorAll('.clickable-row').forEach(row => {
+      row.addEventListener('click', (e) => {
+        const id = e.currentTarget.dataset.id;
+        this.handleViewDetails(id);
+      });
+    });
+  },
+
+  async handleViewDetails(restaurantId) {
+    this.showLoading();
+    try {
+      const token = sessionStorage.getItem('token') || sessionStorage.getItem('authToken');
+      const response = await fetch(`${window.API_URL}/api/superadmin/restaurants/${restaurantId}/details`, {
+        headers: { 'Authorization': `Bearer ${token}` }
+      });
+      const data = await response.json();
+      this.hideLoading();
+
+      if (data.status === 'success') {
+        this.renderRestaurantDetails(data.data);
+        this.openModal('restaurantDetailsModal');
+      }
+    } catch (e) {
+      this.hideLoading();
+      alert('Failed to load restaurant details: ' + e.message);
+    }
+  },
+
+  renderRestaurantDetails(data) {
+    const { restaurant, metrics, admins } = data;
+    const modalTitle = document.getElementById('detailsModalTitle');
+    const modalBody = document.getElementById('detailsModalBody');
+
+    modalTitle.textContent = `${restaurant.name} - Dashboard`;
+    
+    let html = `
+      <div class="metrics-grid">
+        <div class="metric-card">
+          <span class="metric-value">${metrics.users}</span>
+          <span class="metric-label">Admins</span>
+        </div>
+        <div class="metric-card">
+          <span class="metric-value">${metrics.tables}</span>
+          <span class="metric-label">Tables</span>
+        </div>
+        <div class="metric-card">
+          <span class="metric-value">${metrics.menuItems}</span>
+          <span class="metric-label">Menu Items</span>
+        </div>
+        <div class="metric-card">
+          <span class="metric-value">${metrics.orders}</span>
+          <span class="metric-label">Total Orders</span>
+        </div>
+      </div>
+
+      <div class="details-section">
+        <h4 class="details-section-title">Associated Administrators</h4>
+        ${admins.length === 0 ? '<p style="color:var(--color-gray-400)">No admins found for this restaurant.</p>' : `
+          <table class="data-table compact">
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Email</th>
+                <th>Role</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${admins.map(u => `
+                <tr>
+                  <td><strong>${u.full_name}</strong></td>
+                  <td>${u.email}</td>
+                  <td style="text-transform: capitalize;">${u.role}</td>
+                  <td><span class="status-badge ${u.is_active ? 'active' : 'inactive'}">${u.is_active ? 'Active' : 'Inactive'}</span></td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        `}
+      </div>
+
+      <div class="details-section" style="margin-top: 2rem;">
+        <h4 class="details-section-title">Platform Information</h4>
+        <div style="background: var(--color-gray-50); padding: 1rem; border-radius: 12px; font-size: 0.9rem;">
+          <p><strong>Slug:</strong> <code>${restaurant.slug}</code></p>
+          <p><strong>App URL:</strong> <a href="/${restaurant.slug}/menu" target="_blank" style="color: var(--color-secondary); text-decoration: underline;">/${restaurant.slug}/menu</a></p>
+          <p><strong>Onboarded At:</strong> ${new Date(restaurant.created_at).toLocaleDateString()}</p>
+        </div>
+      </div>
+    `;
+
+    modalBody.innerHTML = html;
   },
 
   async loadUsers() {
     this.els.contentArea.innerHTML = '<p>Loading users...</p>';
     try {
+      const token = sessionStorage.getItem('token') || sessionStorage.getItem('authToken');
       const response = await fetch(`${window.API_URL}/api/superadmin/users`, {
-        headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` }
+        headers: { 'Authorization': `Bearer ${token}` }
       });
       const data = await response.json();
       
@@ -280,14 +486,6 @@ const SuperAdminUI = {
 
     html += `</tbody></table>`;
     this.els.contentArea.innerHTML = html;
-  },
-
-  showCreateRestaurantModal() {
-    alert("This would open a modal to input Name, Colors, Logo URL, etc, and POST to /api/superadmin/restaurants.");
-  },
-
-  showCreateUserModal() {
-    alert("This would open a modal to input Email, Name, Password, bind to a Restaurant ID, and POST to /api/superadmin/users.");
   },
 
   showLoading() { this.els.loading.style.display = 'flex'; },

@@ -56,8 +56,8 @@ const AppState = {
         Object.assign(this.currentTable, parsed.currentTable || {});
       }
 
-      // Check for auth token (staff)
-      const authToken = localStorage.getItem('authToken');
+      // Check for auth token (staff) - Using sessionStorage for auto-logout on tab close
+      const authToken = sessionStorage.getItem('authToken');
       if (authToken) {
         this.user.authToken = authToken;
       }
@@ -196,7 +196,7 @@ const AppState = {
 
         // Join Socket.io room
         if (typeof SocketClient !== 'undefined') {
-          SocketClient.joinOrder(guest.sessionToken);
+          SocketClient.joinOrder(order.orderId);
         }
 
         return true;
@@ -231,6 +231,11 @@ const AppState = {
         if (this.currentOrder.status !== 'pending') {
           this.currentTable.status = 'ordered';
           this.save();
+        }
+
+        // Ensure socket room is joined
+        if (typeof SocketClient !== 'undefined') {
+          SocketClient.joinOrder(this.currentOrder.order_id);
         }
 
         return true;
@@ -478,8 +483,8 @@ const AppState = {
         this.user.restaurantId = response.data.user.restaurantId;
 
         // Save auth token
-        localStorage.setItem('authToken', response.data.token);
-        localStorage.setItem('user', JSON.stringify(response.data.user));
+        sessionStorage.setItem('authToken', response.data.token);
+        sessionStorage.setItem('user', JSON.stringify(response.data.user));
 
         this.save();
 

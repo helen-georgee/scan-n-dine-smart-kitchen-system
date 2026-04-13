@@ -11,6 +11,7 @@ router.use(restrictTo('super_admin'));
 // Restaurant Management
 router.get('/restaurants', superadminController.getAllRestaurants);
 router.post('/restaurants', superadminController.createRestaurant);
+router.get('/restaurants/:restaurantId/details', superadminController.getRestaurantDetails);
 router.patch('/restaurants/:restaurantId', superadminController.updateRestaurant);
 router.delete('/restaurants/:restaurantId', superadminController.deleteRestaurant);
 

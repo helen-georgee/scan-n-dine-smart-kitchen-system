@@ -57,21 +57,21 @@ const SocketClient = {
   /**
    * Join order room
    */
-  joinOrder(sessionToken) {
+  joinOrder(orderId) {
     if (!this.socket) {
       console.error('[Socket] Not initialized');
       return;
     }
-    this.socket.emit('join-order', { sessionToken });
-    console.log('[Socket] Joining order room');
+    this.socket.emit('join-order', { orderId });
+    console.log(`[Socket] Joining order room: order-${orderId}`);
   },
 
   /**
    * Leave order room
    */
-  leaveOrder() {
+  leaveOrder(orderId) {
     if (this.socket) {
-      this.socket.emit('leave-order');
+      this.socket.emit('leave-room', `order-${orderId}`);
     }
   },
 
@@ -168,7 +168,11 @@ const SocketClient = {
       console.error('[Socket] Not initialized');
       return;
     }
-    this.socket.emit('join-kitchen', { restaurantId, role });
+    if (role === 'kitchen') {
+      this.socket.emit('join-kitchen', { restaurantId });
+    } else if (role === 'cashier') {
+      this.socket.emit('join-cashier', { restaurantId });
+    }
     console.log(`[Socket] Joining kitchen room (${role})`);
   },
 

@@ -549,23 +549,29 @@ const CustomerUI = {
       return;
     }
 
+    const isIncremental = AppState.hasSubmittedItems();
+    const modalTitle = isIncremental ? 'Add to Your Order?' : 'Confirm Order';
+    const mainBody = isIncremental 
+      ? `You already have an active order. These items will be ADDED to it.` 
+      : `Are you sure you want to place this order?`;
+
     App.showModal(
-      'Confirm Order',
+      modalTitle,
       `
         <p style="margin-bottom: var(--space-4);">
-          Are you sure you want to place this order?
+          ${mainBody}
         </p>
         <p style="font-size: var(--font-size-sm); color: var(--color-gray-600);">
-          Total: <strong style="color: var(--color-primary); font-size: var(--font-size-lg);">${App.formatCurrency(AppState.getCartTotal())}</strong>
+          This batch: <strong style="color: var(--color-primary); font-size: var(--font-size-lg);">${App.formatCurrency(AppState.getCartTotal())}</strong>
         </p>
         <p style="font-size: var(--font-size-sm); color: var(--color-gray-600); margin-top: var(--space-2);">
-          Once placed, your order will be sent to the kitchen.
+          ${isIncremental ? 'Ready to add more?' : 'Once placed, your order will be sent to the kitchen.'}
         </p>
       `,
       {
         buttons: [
-          { text: 'Cancel', primary: false },
-          { text: 'Confirm Order', primary: true, onClick: 'CustomerUI.confirmPlaceOrder()' }
+          { text: 'Wait, not yet', primary: false },
+          { text: isIncremental ? 'Add to Order' : 'Confirm Order', primary: true, onClick: 'CustomerUI.confirmPlaceOrder()' }
         ]
       }
     );
@@ -714,9 +720,11 @@ const CustomerUI = {
             </div>
           `}
 
-          <button class="btn btn-secondary btn-block" onclick="CustomerUI.backToMenu()" style="margin-top: var(--space-4);">
-            ← Back to Menu
-          </button>
+          <div style="margin-top: var(--space-4);">
+            <button class="btn btn-secondary btn-block" onclick="CustomerUI.backToMenu()" style="background: var(--color-gray-100); border-color: var(--color-gray-200); color: var(--color-gray-700);">
+              ➕ Add More Items
+            </button>
+          </div>
         </div>
       </div>
     `;

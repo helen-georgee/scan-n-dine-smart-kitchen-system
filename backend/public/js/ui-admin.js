@@ -44,7 +44,7 @@ const AdminUI = {
    * Returns true if valid admin session exists, false otherwise
    */
   async verifySession() {
-    const token = localStorage.getItem('authToken');
+    const token = sessionStorage.getItem('authToken');
     if (!token) return false;
 
     try {
@@ -54,8 +54,8 @@ const AdminUI = {
 
       if (!response.ok) {
         // Token expired or invalid — clear it
-        localStorage.removeItem('authToken');
-        localStorage.removeItem('user');
+        sessionStorage.removeItem('authToken');
+        sessionStorage.removeItem('user');
         AppState.user.authToken = null;
         return false;
       }
@@ -64,8 +64,8 @@ const AdminUI = {
       const user = data.data?.user;
 
       if (!user || !['admin', 'super_admin'].includes(user.role)) {
-        localStorage.removeItem('authToken');
-        localStorage.removeItem('user');
+        sessionStorage.removeItem('authToken');
+        sessionStorage.removeItem('user');
         AppState.user.authToken = null;
         return false;
       }
@@ -78,7 +78,7 @@ const AdminUI = {
 
       // Also load slug from localStorage user record
       try {
-        const stored = JSON.parse(localStorage.getItem('user'));
+        const stored = JSON.parse(sessionStorage.getItem('user'));
         if (stored?.restaurantSlug) {
           AppState.user.restaurantSlug = stored.restaurantSlug;
         }
@@ -142,7 +142,7 @@ const AdminUI = {
         App.showToast('Welcome back!', 'success');
 
         // Load restaurant slug for menu management
-        const userInfo = JSON.parse(localStorage.getItem('user'));
+        const userInfo = JSON.parse(sessionStorage.getItem('user'));
         if (userInfo && userInfo.restaurantSlug) {
           AppState.user.restaurantSlug = userInfo.restaurantSlug;
         }

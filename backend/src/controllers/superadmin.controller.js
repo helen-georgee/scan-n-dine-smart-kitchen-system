@@ -1,4 +1,4 @@
-import { Restaurant, User } from '../models/index.js';
+import { Restaurant, User, Table, MenuItem, Order } from '../models/index.js';
 import { catchAsync, AppError, ErrorTypes } from '../middleware/errorHandler.js';
 import bcrypt from 'bcryptjs';
 
@@ -106,6 +106,46 @@ export const deleteRestaurant = catchAsync(async (req, res, next) => {
   res.status(204).json({
     status: 'success',
     data: null
+  });
+});
+
+/**
+ * Get detailed metrics and admins for a restaurant
+ * GET /api/superadmin/restaurants/:restaurantId/details
+ */
+export const getRestaurantDetails = catchAsync(async (req, res, next) => {
+  const { restaurantId } = req.params;
+
+  const restaurant = await Restaurant.findByPk(restaurantId);
+  if (!restaurant) {
+    return next(ErrorTypes.NotFound('Restaurant'));
+  }
+
+  // Fetch metrics in parallel
+  const [userCount, tableCount, itemCount, orderCount, admins] = await Promise.all([
+    User.count({ where: { restaurant_id: restaurantId } }),
+    Table.count({ where: { restaurant_id: restaurantId } }),
+    MenuItem.count({ where: { restaurant_id: restaurantId } }),
+    Order.count({ where: { restaurant_id: restaurantId } }),
+    User.findAll({ 
+      where: { restaurant_id: restaurantId },
+      attributes: ['user_id', 'full_name', 'email', 'role', 'is_active', 'created_at'],
+      order: [['created_at', 'DESC']]
+    })
+  ]);
+
+  res.status(200).json({
+    status: 'success',
+    data: {
+      restaurant,
+      metrics: {
+        users: userCount,
+        tables: tableCount,
+        menuItems: itemCount,
+        orders: orderCount
+      },
+      admins
+    }
   });
 });
 

@@ -17,7 +17,7 @@ const API = {
 
     // Add auth token if required
     if (requiresAuth) {
-      const authToken = localStorage.getItem('authToken');
+      const authToken = sessionStorage.getItem('authToken');
       if (authToken) {
         options.headers['Authorization'] = `Bearer ${authToken}`;
       }
@@ -229,7 +229,8 @@ const API = {
    * Logout
    */
   logout() {
-    localStorage.removeItem('authToken');
-    localStorage.removeItem('user');
+    sessionStorage.removeItem('authToken');
+    sessionStorage.removeItem('user');
+    sessionStorage.removeItem('token'); // For super-admin consistency
   }
 };
