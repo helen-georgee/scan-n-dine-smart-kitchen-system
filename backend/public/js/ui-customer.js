@@ -666,6 +666,14 @@ const CustomerUI = {
       sum + (item.price * item.quantity), 0
     );
 
+    // Get tax and service charge from the order object
+    const subtotal = parseFloat(order.subtotal || submittedTotal);
+    const taxAmount = parseFloat(order.tax_amount || 0);
+    const serviceCharge = parseFloat(order.service_charge || 0);
+    const totalAmount = parseFloat(order.total_amount || subtotal);
+    const taxRate = order.restaurant?.tax_rate || 0;
+    const serviceRate = order.restaurant?.service_charge_rate || 0;
+
     const app = document.getElementById('app');
     app.innerHTML = `
       <div class="page">
@@ -695,10 +703,26 @@ const CustomerUI = {
               ${submittedItems.map(item => this.renderOrderItem(item)).join('')}
               
               <div style="margin-top: var(--space-6); padding-top: var(--space-4); border-top: 2px solid var(--color-gray-200);">
-                <div class="flex justify-between items-center">
-                  <span style="font-size: var(--font-size-lg); font-weight: var(--font-weight-semibold);">Subtotal</span>
+                <div class="flex justify-between items-center" style="margin-bottom: var(--space-2);">
+                  <span style="color: var(--color-gray-600);">Subtotal</span>
+                  <span style="font-weight: var(--font-weight-semibold);">${App.formatCurrency(subtotal)}</span>
+                </div>
+                ${taxAmount > 0 ? `
+                  <div class="flex justify-between items-center" style="margin-bottom: var(--space-2);">
+                    <span style="color: var(--color-gray-600);">Tax ${taxRate ? `(${taxRate}%)` : ''}</span>
+                    <span style="font-weight: var(--font-weight-semibold);">${App.formatCurrency(taxAmount)}</span>
+                  </div>
+                ` : ''}
+                ${serviceCharge > 0 ? `
+                  <div class="flex justify-between items-center" style="margin-bottom: var(--space-2);">
+                    <span style="color: var(--color-gray-600);">Service Charge ${serviceRate ? `(${serviceRate}%)` : ''}</span>
+                    <span style="font-weight: var(--font-weight-semibold);">${App.formatCurrency(serviceCharge)}</span>
+                  </div>
+                ` : ''}
+                <div class="flex justify-between items-center" style="margin-top: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--color-gray-200);">
+                  <span style="font-size: var(--font-size-lg); font-weight: var(--font-weight-bold);">Total</span>
                   <span style="font-size: var(--font-size-2xl); font-weight: var(--font-weight-bold); color: var(--color-primary);">
-                    ${App.formatCurrency(submittedTotal)}
+                    ${App.formatCurrency(totalAmount)}
                   </span>
                 </div>
               </div>
@@ -706,9 +730,14 @@ const CustomerUI = {
           </div>
 
           ${order.status === 'served' ? `
-            <button class="btn btn-primary btn-block btn-lg" onclick="CustomerUI.showPayment()">
-              💳 Proceed to Payment
-            </button>
+            <div style="display: flex; flex-direction: column; gap: var(--space-3);">
+              <button class="btn btn-primary btn-block btn-lg" onclick="CustomerUI.showPayment()" style="padding: var(--space-5); font-size: var(--font-size-lg); background: #30364F;">
+                💵 Proceed to Payment
+              </button>
+              <button class="btn btn-outline btn-block btn-lg" onclick="CustomerUI.showBillSplit()" style="padding: var(--space-5); font-size: var(--font-size-lg); border: 2px solid #30364F; color: #30364F;">
+                👥 Split Bill
+              </button>
+            </div>
           ` : `
             <div style="text-align: center; padding: var(--space-6); background: var(--color-gray-50); border-radius: var(--radius-lg);">
               <p style="color: var(--color-gray-600); margin-bottom: var(--space-2);">
@@ -778,25 +807,49 @@ const CustomerUI = {
   },
 
   showPayment() {
+    const order = AppState.currentOrder;
+    const subtotal = parseFloat(order.subtotal || 0);
+    const taxAmount = parseFloat(order.tax_amount || 0);
+    const serviceCharge = parseFloat(order.service_charge || 0);
+    const totalAmount = parseFloat(order.total_amount || 0);
+    const taxRate = order.restaurant?.tax_rate || 0;
+    const serviceRate = order.restaurant?.service_charge_rate || 0;
+
     App.showModal(
-      'Choose Payment Method',
+      'Payment',
       `
-        <div style="text-align: center; padding: var(--space-4);">
-          <h3 style="font-size: var(--font-size-xl); margin-bottom: var(--space-6); color: var(--color-gray-700);">
-            Total Amount: <span style="color: #30364F; font-weight: bold;">${App.formatCurrency(AppState.currentOrder.total_amount)}</span>
-          </h3>
+        <div style="padding: var(--space-4);">
+          <div style="background: var(--color-gray-50); border-radius: 12px; padding: var(--space-5); margin-bottom: var(--space-6);">
+            <div class="flex justify-between items-center" style="margin-bottom: var(--space-2);">
+              <span style="color: var(--color-gray-600);">Subtotal</span>
+              <span style="font-weight: var(--font-weight-semibold);">${App.formatCurrency(subtotal)}</span>
+            </div>
+            ${taxAmount > 0 ? `
+              <div class="flex justify-between items-center" style="margin-bottom: var(--space-2);">
+                <span style="color: var(--color-gray-600);">Tax ${taxRate ? `(${taxRate}%)` : ''}</span>
+                <span style="font-weight: var(--font-weight-semibold);">${App.formatCurrency(taxAmount)}</span>
+              </div>
+            ` : ''}
+            ${serviceCharge > 0 ? `
+              <div class="flex justify-between items-center" style="margin-bottom: var(--space-2);">
+                <span style="color: var(--color-gray-600);">Service Charge ${serviceRate ? `(${serviceRate}%)` : ''}</span>
+                <span style="font-weight: var(--font-weight-semibold);">${App.formatCurrency(serviceCharge)}</span>
+              </div>
+            ` : ''}
+            <div class="flex justify-between items-center" style="margin-top: var(--space-3); padding-top: var(--space-3); border-top: 2px solid var(--color-gray-300);">
+              <span style="font-size: var(--font-size-lg); font-weight: var(--font-weight-bold);">Total</span>
+              <span style="font-size: var(--font-size-2xl); font-weight: var(--font-weight-bold); color: #30364F;">${App.formatCurrency(totalAmount)}</span>
+            </div>
+          </div>
           
-          <div style="display: flex; flex-direction: column; gap: var(--space-4); margin-bottom: var(--space-4);">
-            <button class="btn btn-primary btn-block btn-lg" onclick="CustomerUI.payWithCard()" style="padding: var(--space-6); font-size: var(--font-size-lg); background: #30364F;">
-              💳 Pay with Card
-            </button>
-            <button class="btn btn-outline btn-block btn-lg" onclick="CustomerUI.payWithCash()" style="padding: var(--space-6); font-size: var(--font-size-lg); border: 2px solid #30364F; color: #30364F;">
+          <div style="display: flex; flex-direction: column; gap: var(--space-3);">
+            <button class="btn btn-primary btn-block btn-lg" onclick="CustomerUI.payWithCash()" style="padding: var(--space-5); font-size: var(--font-size-lg); background: #30364F;">
               💵 Pay with Cash
             </button>
           </div>
           
-          <p style="font-size: var(--font-size-sm); color: var(--color-gray-500); margin-top: var(--space-4);">
-            Select your preferred payment method
+          <p style="font-size: var(--font-size-sm); color: var(--color-gray-500); margin-top: var(--space-4); text-align: center;">
+            Order #${order.order_number} • Table ${AppState.currentTable.tableNumber}
           </p>
         </div>
       `,
@@ -809,32 +862,246 @@ const CustomerUI = {
     );
   },
 
-  async payWithCard() {
-    App.hideModal();
-    App.showLoading('Processing card payment...');
+  async showBillSplit() {
+    App.showLoading('Calculating split...');
     
-    // Simulate card payment processing
-    setTimeout(async () => {
-      await this.completePayment();
-    }, 2000);
+    try {
+      const response = await API.getOrderItemsByGuest(
+        AppState.currentTable.orderId,
+        AppState.user.sessionToken
+      );
+      
+      App.hideLoading();
+      
+      if (response.status !== 'success') {
+        App.showToast('Failed to load bill split', 'error');
+        return;
+      }
+      
+      const { itemsByGuest, totalAmount } = response.data;
+      const order = AppState.currentOrder;
+      const guestCount = itemsByGuest.length || 1;
+      const taxRate = parseFloat(order.restaurant?.tax_rate || 0) / 100;
+      const serviceRate = parseFloat(order.restaurant?.service_charge_rate || 0) / 100;
+      const taxRateDisplay = order.restaurant?.tax_rate || 0;
+      const serviceRateDisplay = order.restaurant?.service_charge_rate || 0;
+      
+      // Calculate total with tax & service for equal split
+      const overallTotal = parseFloat(order.total_amount || totalAmount);
+      const equalShare = overallTotal / guestCount;
+      
+      this.currentView = 'bill-split';
+      const app = document.getElementById('app');
+      app.innerHTML = `
+        <div class="page">
+          <div class="page-header">
+            <h1 class="page-title">Split Bill</h1>
+            <p class="page-subtitle">Table ${AppState.currentTable.tableNumber} • Order #${order.order_number}</p>
+          </div>
+          
+          <div class="container" style="margin-top: var(--space-4);">
+            <!-- Split Mode Tabs -->
+            <div style="display: flex; gap: var(--space-2); margin-bottom: var(--space-6); background: var(--color-gray-100); border-radius: 12px; padding: 4px;">
+              <button id="splitByItemsTab" class="btn" onclick="CustomerUI.switchSplitMode('items')" style="flex: 1; padding: var(--space-3); border-radius: 10px; font-weight: 600; background: #30364F; color: white; border: none; cursor: pointer;">
+                🍽️ By Items
+              </button>
+              <button id="splitEquallyTab" class="btn" onclick="CustomerUI.switchSplitMode('equal')" style="flex: 1; padding: var(--space-3); border-radius: 10px; font-weight: 600; background: transparent; color: var(--color-gray-600); border: none; cursor: pointer;">
+                ➗ Split Equally
+              </button>
+            </div>
+            
+            <!-- Split By Items View -->
+            <div id="splitByItemsView">
+              ${itemsByGuest.map(guest => {
+                const guestSubtotal = parseFloat(guest.subtotal);
+                const guestTax = guestSubtotal * taxRate;
+                const guestService = guestSubtotal * serviceRate;
+                const guestTotal = guestSubtotal + guestTax + guestService;
+                
+                return `
+                  <div class="card" style="margin-bottom: var(--space-4);">
+                    <div class="card-header" style="background: var(--color-gray-50);">
+                      <h3 class="card-title" style="display: flex; align-items: center; gap: var(--space-2);">
+                        <span style="width: 36px; height: 36px; border-radius: 50%; background: #30364F; color: white; display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 700;">
+                          ${guest.guestName.charAt(0).toUpperCase()}
+                        </span>
+                        ${guest.guestName}
+                      </h3>
+                      <span style="font-size: var(--font-size-lg); font-weight: var(--font-weight-bold); color: #30364F;">
+                        ${App.formatCurrency(guestTotal)}
+                      </span>
+                    </div>
+                    <div class="card-body">
+                      ${guest.items.map(item => `
+                        <div class="flex justify-between items-center" style="padding: var(--space-2) 0; border-bottom: 1px solid var(--color-gray-100);">
+                          <div>
+                            <span style="font-weight: var(--font-weight-semibold);">${item.menuItem?.name || item.name}</span>
+                            <span style="color: var(--color-gray-500); font-size: var(--font-size-sm);"> × ${item.quantity}</span>
+                          </div>
+                          <span style="font-weight: var(--font-weight-semibold);">${App.formatCurrency(parseFloat(item.subtotal || item.unit_price * item.quantity))}</span>
+                        </div>
+                      `).join('')}
+                      
+                      <div style="margin-top: var(--space-3); padding-top: var(--space-3); border-top: 2px solid var(--color-gray-200);">
+                        <div class="flex justify-between" style="margin-bottom: var(--space-1); font-size: var(--font-size-sm); color: var(--color-gray-600);">
+                          <span>Subtotal</span>
+                          <span>${App.formatCurrency(guestSubtotal)}</span>
+                        </div>
+                        ${guestTax > 0 ? `
+                          <div class="flex justify-between" style="margin-bottom: var(--space-1); font-size: var(--font-size-sm); color: var(--color-gray-600);">
+                            <span>Tax ${taxRateDisplay ? `(${taxRateDisplay}%)` : ''}</span>
+                            <span>${App.formatCurrency(guestTax)}</span>
+                          </div>
+                        ` : ''}
+                        ${guestService > 0 ? `
+                          <div class="flex justify-between" style="margin-bottom: var(--space-1); font-size: var(--font-size-sm); color: var(--color-gray-600);">
+                            <span>Service ${serviceRateDisplay ? `(${serviceRateDisplay}%)` : ''}</span>
+                            <span>${App.formatCurrency(guestService)}</span>
+                          </div>
+                        ` : ''}
+                      </div>
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+            
+            <!-- Split Equally View (hidden by default) -->
+            <div id="splitEquallyView" style="display: none;">
+              <div class="card" style="margin-bottom: var(--space-4);">
+                <div class="card-body" style="text-align: center; padding: var(--space-8);">
+                  <div style="font-size: 3.5rem; margin-bottom: var(--space-4);">➗</div>
+                  <h3 style="font-size: var(--font-size-xl); color: var(--color-gray-700); margin-bottom: var(--space-2);">
+                    Split between ${guestCount} ${guestCount === 1 ? 'person' : 'people'}
+                  </h3>
+                  <div style="font-size: var(--font-size-4xl); font-weight: var(--font-weight-bold); color: #30364F; margin: var(--space-4) 0;">
+                    ${App.formatCurrency(equalShare)}
+                  </div>
+                  <p style="font-size: var(--font-size-sm); color: var(--color-gray-500);">
+                    per person
+                  </p>
+                  
+                  <div style="margin-top: var(--space-6); background: var(--color-gray-50); border-radius: 12px; padding: var(--space-4); text-align: left;">
+                    <div class="flex justify-between" style="margin-bottom: var(--space-2);">
+                      <span style="color: var(--color-gray-600);">Total Bill</span>
+                      <span style="font-weight: var(--font-weight-semibold);">${App.formatCurrency(overallTotal)}</span>
+                    </div>
+                    <div class="flex justify-between" style="margin-bottom: var(--space-2);">
+                      <span style="color: var(--color-gray-600);">Number of Guests</span>
+                      <span style="font-weight: var(--font-weight-semibold);">${guestCount}</span>
+                    </div>
+                    <div class="flex justify-between" style="padding-top: var(--space-2); border-top: 1px solid var(--color-gray-200);">
+                      <span style="font-weight: var(--font-weight-bold);">Each Pays</span>
+                      <span style="font-weight: var(--font-weight-bold); color: #30364F;">${App.formatCurrency(equalShare)}</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              
+              ${itemsByGuest.map(guest => `
+                <div style="display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3); background: var(--color-gray-50); border-radius: 10px; margin-bottom: var(--space-2);">
+                  <span style="width: 36px; height: 36px; border-radius: 50%; background: #30364F; color: white; display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 700; flex-shrink: 0;">
+                    ${guest.guestName.charAt(0).toUpperCase()}
+                  </span>
+                  <span style="flex: 1; font-weight: var(--font-weight-semibold);">${guest.guestName}</span>
+                  <span style="font-weight: var(--font-weight-bold); color: #30364F;">${App.formatCurrency(equalShare)}</span>
+                </div>
+              `).join('')}
+            </div>
+            
+            <!-- Total Summary Bar -->
+            <div style="background: var(--color-gray-50); border-radius: 12px; padding: var(--space-4); margin-top: var(--space-4); margin-bottom: var(--space-4);">
+              <div class="flex justify-between items-center">
+                <span style="font-weight: var(--font-weight-semibold); color: var(--color-gray-600);">Total Bill</span>
+                <span style="font-size: var(--font-size-xl); font-weight: var(--font-weight-bold); color: #30364F;">${App.formatCurrency(overallTotal)}</span>
+              </div>
+            </div>
+            
+            <!-- Action Buttons -->
+            <button class="btn btn-primary btn-block btn-lg" onclick="CustomerUI.payWithCash()" style="padding: var(--space-5); font-size: var(--font-size-lg); background: #30364F; margin-bottom: var(--space-3);">
+              💵 Pay with Cash
+            </button>
+            <button class="btn btn-secondary btn-block" onclick="CustomerUI.showOrderStatus()" style="background: var(--color-gray-100); border-color: var(--color-gray-200); color: var(--color-gray-700);">
+              ← Back to Order
+            </button>
+          </div>
+        </div>
+      `;
+    } catch (error) {
+      App.hideLoading();
+      console.error('[CustomerUI] Bill split error:', error);
+      App.showToast('Failed to load bill split', 'error');
+    }
+  },
+
+  switchSplitMode(mode) {
+    const byItemsView = document.getElementById('splitByItemsView');
+    const equallyView = document.getElementById('splitEquallyView');
+    const byItemsTab = document.getElementById('splitByItemsTab');
+    const equallyTab = document.getElementById('splitEquallyTab');
+    
+    if (mode === 'items') {
+      byItemsView.style.display = 'block';
+      equallyView.style.display = 'none';
+      byItemsTab.style.background = '#30364F';
+      byItemsTab.style.color = 'white';
+      equallyTab.style.background = 'transparent';
+      equallyTab.style.color = 'var(--color-gray-600)';
+    } else {
+      byItemsView.style.display = 'none';
+      equallyView.style.display = 'block';
+      equallyTab.style.background = '#30364F';
+      equallyTab.style.color = 'white';
+      byItemsTab.style.background = 'transparent';
+      byItemsTab.style.color = 'var(--color-gray-600)';
+    }
   },
 
   async payWithCash() {
     App.hideModal();
+    const order = AppState.currentOrder;
+    const subtotal = parseFloat(order.subtotal || 0);
+    const taxAmount = parseFloat(order.tax_amount || 0);
+    const serviceCharge = parseFloat(order.service_charge || 0);
+    const totalAmount = parseFloat(order.total_amount || 0);
+    const taxRate = order.restaurant?.tax_rate || 0;
+    const serviceRate = order.restaurant?.service_charge_rate || 0;
+
     App.showModal(
       'Cash Payment',
       `
-        <div style="text-align: center; padding: var(--space-6);">
+        <div style="text-align: center; padding: var(--space-4);">
           <div style="font-size: 4rem; margin-bottom: var(--space-4);">💵</div>
-          <h3 style="font-size: var(--font-size-xl); margin-bottom: var(--space-4); color: #30364F;">
-            Total: ${App.formatCurrency(AppState.currentOrder.total_amount)}
-          </h3>
-          <p style="color: var(--color-gray-600); margin-bottom: var(--space-6);">
+          
+          <div style="background: var(--color-gray-50); border-radius: 12px; padding: var(--space-4); margin-bottom: var(--space-5); text-align: left;">
+            <div class="flex justify-between" style="margin-bottom: var(--space-2);">
+              <span style="color: var(--color-gray-600);">Subtotal</span>
+              <span style="font-weight: var(--font-weight-semibold);">${App.formatCurrency(subtotal)}</span>
+            </div>
+            ${taxAmount > 0 ? `
+              <div class="flex justify-between" style="margin-bottom: var(--space-2);">
+                <span style="color: var(--color-gray-600);">Tax ${taxRate ? `(${taxRate}%)` : ''}</span>
+                <span style="font-weight: var(--font-weight-semibold);">${App.formatCurrency(taxAmount)}</span>
+              </div>
+            ` : ''}
+            ${serviceCharge > 0 ? `
+              <div class="flex justify-between" style="margin-bottom: var(--space-2);">
+                <span style="color: var(--color-gray-600);">Service Charge ${serviceRate ? `(${serviceRate}%)` : ''}</span>
+                <span style="font-weight: var(--font-weight-semibold);">${App.formatCurrency(serviceCharge)}</span>
+              </div>
+            ` : ''}
+            <div class="flex justify-between" style="margin-top: var(--space-3); padding-top: var(--space-3); border-top: 2px solid var(--color-gray-300);">
+              <span style="font-size: var(--font-size-lg); font-weight: var(--font-weight-bold);">Total</span>
+              <span style="font-size: var(--font-size-xl); font-weight: var(--font-weight-bold); color: #30364F;">${App.formatCurrency(totalAmount)}</span>
+            </div>
+          </div>
+          
+          <p style="color: var(--color-gray-600); margin-bottom: var(--space-4);">
             Please proceed to the cashier counter to complete your payment
           </p>
           <div style="font-size: var(--font-size-sm); color: var(--color-gray-700); background: #FEF3C7; padding: var(--space-4); border-radius: 12px; border-left: 4px solid #F59E0B;">
             <strong>⚠️ Show this screen to the cashier</strong><br>
-            <span style="font-size: var(--font-size-xs); color: var(--color-gray-600);">Order #${AppState.currentOrder.order_number}</span>
+            <span style="font-size: var(--font-size-xs); color: var(--color-gray-600);">Order #${order.order_number}</span>
           </div>
         </div>
       `,
@@ -846,18 +1113,28 @@ const CustomerUI = {
       }
     );
   },
+
   async completePayment() {
     App.hideModal();
     App.showLoading('Processing payment...');
 
     try {
+      // Save order details before completing (for the receipt)
+      const order = AppState.currentOrder;
+      const orderNumber = order.order_number;
+      const subtotal = parseFloat(order.subtotal || 0);
+      const taxAmount = parseFloat(order.tax_amount || 0);
+      const serviceCharge = parseFloat(order.service_charge || 0);
+      const totalAmount = parseFloat(order.total_amount || 0);
+      const taxRate = order.restaurant?.tax_rate || 0;
+      const serviceRate = order.restaurant?.service_charge_rate || 0;
+      const restaurantName = order.restaurant?.name || AppState.restaurant?.name || 'Restaurant';
+      const tableNumber = AppState.currentTable.tableNumber;
+
       const response = await API.completeOrder(AppState.currentTable.orderId, AppState.user.sessionToken);
 
       if (response.status === 'success') {
         App.hideLoading();
-        
-        // Store order number before clearing
-        const orderNumber = AppState.currentOrder.order_number;
         
         // Clear session storage
         sessionStorage.clear();
@@ -868,22 +1145,53 @@ const CustomerUI = {
           SocketClient.disconnect();
         }
         
-        // Show thank you message
+        // Show receipt-style thank you
         const app = document.getElementById('app');
         app.innerHTML = `
           <div class="page flex items-center justify-center">
-            <div class="text-center" style="max-width: 500px; padding: var(--space-8);">
-              <div style="font-size: 6rem; margin-bottom: var(--space-6);">✓</div>
-              <h1 style="font-size: var(--font-size-4xl); font-weight: var(--font-weight-bold); margin-bottom: var(--space-4); color: #10B981;">
-                Thank You!
-              </h1>
-              <p style="font-size: var(--font-size-lg); color: var(--color-gray-600); margin-bottom: var(--space-2);">
-                Your payment has been processed successfully.
-              </p>
-              <p style="font-size: var(--font-size-base); color: var(--color-gray-500); margin-top: var(--space-4);">
-                Order #${orderNumber}
-              </p>
-              <div style="margin-top: var(--space-8); padding: var(--space-6); background: var(--color-gray-50); border-radius: 12px;">
+            <div style="max-width: 420px; width: 100%; padding: var(--space-6);">
+              <div style="text-align: center; margin-bottom: var(--space-6);">
+                <div style="width: 80px; height: 80px; border-radius: 50%; background: #10B981; color: white; display: flex; align-items: center; justify-content: center; font-size: 2.5rem; margin: 0 auto var(--space-4);">
+                  ✓
+                </div>
+                <h1 style="font-size: var(--font-size-3xl); font-weight: var(--font-weight-bold); margin-bottom: var(--space-2); color: #10B981;">
+                  Payment Confirmed!
+                </h1>
+                <p style="color: var(--color-gray-500);">${restaurantName}</p>
+              </div>
+              
+              <div style="background: var(--color-gray-50); border-radius: 16px; padding: var(--space-5); margin-bottom: var(--space-6); border: 1px solid var(--color-gray-200);">
+                <div style="text-align: center; margin-bottom: var(--space-4); padding-bottom: var(--space-4); border-bottom: 1px dashed var(--color-gray-300);">
+                  <p style="font-size: var(--font-size-sm); color: var(--color-gray-500); margin-bottom: var(--space-1);">Order Number</p>
+                  <p style="font-size: var(--font-size-xl); font-weight: var(--font-weight-bold); color: #30364F;">#${orderNumber}</p>
+                  <p style="font-size: var(--font-size-sm); color: var(--color-gray-500); margin-top: var(--space-1);">Table ${tableNumber}</p>
+                </div>
+                
+                <div style="margin-bottom: var(--space-2);">
+                  <div class="flex justify-between" style="margin-bottom: var(--space-2);">
+                    <span style="color: var(--color-gray-600);">Subtotal</span>
+                    <span style="font-weight: var(--font-weight-semibold);">${App.formatCurrency(subtotal)}</span>
+                  </div>
+                  ${taxAmount > 0 ? `
+                    <div class="flex justify-between" style="margin-bottom: var(--space-2);">
+                      <span style="color: var(--color-gray-600);">Tax ${taxRate ? `(${taxRate}%)` : ''}</span>
+                      <span style="font-weight: var(--font-weight-semibold);">${App.formatCurrency(taxAmount)}</span>
+                    </div>
+                  ` : ''}
+                  ${serviceCharge > 0 ? `
+                    <div class="flex justify-between" style="margin-bottom: var(--space-2);">
+                      <span style="color: var(--color-gray-600);">Service Charge ${serviceRate ? `(${serviceRate}%)` : ''}</span>
+                      <span style="font-weight: var(--font-weight-semibold);">${App.formatCurrency(serviceCharge)}</span>
+                    </div>
+                  ` : ''}
+                </div>
+                <div class="flex justify-between" style="padding-top: var(--space-3); border-top: 2px solid var(--color-gray-300);">
+                  <span style="font-size: var(--font-size-lg); font-weight: var(--font-weight-bold);">Total Paid</span>
+                  <span style="font-size: var(--font-size-xl); font-weight: var(--font-weight-bold); color: #10B981;">${App.formatCurrency(totalAmount)}</span>
+                </div>
+              </div>
+              
+              <div style="text-align: center; padding: var(--space-4); background: var(--color-gray-50); border-radius: 12px;">
                 <p style="color: var(--color-gray-600); font-size: var(--font-size-base);">
                   We hope to see you again soon! 🍽️
                 </p>
