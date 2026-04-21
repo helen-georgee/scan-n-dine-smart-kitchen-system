@@ -129,14 +129,14 @@ app.get('/:qrToken', (req, res, next) => {
   const token = req.params.qrToken;
   console.log(`🔍 Short URL request: ${token}`);
   
-  // Custom regex to match the token format (slug-Tnumber-random)
-  // Updated to allow all alphanumeric characters in the random part
-  const tokenRegex = /^[a-z0-9-]+-T\d+-[a-z0-9]+$/i;
-  const isMatch = tokenRegex.test(token);
-  console.log(`🎯 Regex match: ${isMatch}`);
+  // Regex to match our standard token format: slug-T[number]-random
+  // Example: mcdonalds-T1-abc123yz
+  const tokenRegex = /^([a-z0-9-]+)-T\d+-[a-z0-9]+$/i;
+  const match = token.match(tokenRegex);
+  console.log(`🎯 Regex match: ${!!match}`);
   
-  if (isMatch) {
-    const slug = token.split('-T')[0];
+  if (match) {
+    const slug = match[1]; // Extract slug from the first capture group
     return res.render('customer', {
       title: 'Welcome',
       apiUrl: process.env.API_URL || 'http://localhost:3000',

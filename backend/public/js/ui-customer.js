@@ -164,7 +164,6 @@ const CustomerUI = {
           console.log('[CustomerUI] Current user submitted, showing tracking');
           this.showOrderStatus();
         } else {
-          // Other guests: refresh view to show "Track Order" button
           console.log('[CustomerUI] Another guest submitted, refreshing view');
           
           // Refresh current view to update button
@@ -177,6 +176,24 @@ const CustomerUI = {
           App.showToast(`${data.submittedBy} placed an order (${data.itemCount} items)`, 'info', 3000);
         }
       });
+    });
+
+    SocketClient.onPaymentProcessing((data) => {
+      if (AppState.currentOrder) {
+        AppState.currentOrder.payment_status = 'processing';
+        if (this.currentView === 'order-status') {
+           this.showOrderStatus();
+        }
+      }
+    });
+
+    SocketClient.onOrderCompleted(async (data) => {
+      App.hideModal();
+      App.showToast('Payment Completed! Checking out...', 'success');
+      // show receipt
+      if (AppState.currentOrder) {
+        this.showReceipt(AppState.currentOrder);
+      }
     });
   },
 
@@ -219,22 +236,32 @@ const CustomerUI = {
         document.documentElement.style.setProperty('--color-gray-50', AppState.restaurant.secondaryColor); // Optionally map to backgrounds too
       }
       if (AppState.restaurant.fontFamily) {
-        document.documentElement.style.setProperty('--font-family-base', `"${AppState.restaurant.fontFamily}", -apple-system, system-ui, sans-serif`);
+        document.documentElement.style.setProperty('--font-family', `"${AppState.restaurant.fontFamily}", -apple-system, system-ui, sans-serif`);
       }
     }
 
     const logoHtml = AppState.restaurant?.logoUrl 
-      ? `<img src="${AppState.restaurant.logoUrl}" alt="${AppState.restaurant.name}" style="height: 48px; object-fit: contain; border-radius: 8px;">`
+      ? `
+        <div style="display: flex; align-items: center;">
+          <img src="${AppState.restaurant.logoUrl}" 
+               alt="${AppState.restaurant.name}" 
+               style="height: 48px; object-fit: contain; border-radius: 4px;"
+               onerror="this.style.display='none'; this.nextElementSibling.style.display='block';">
+          <h1 style="display: none; margin: 0; font-size: var(--font-size-2xl); font-weight: var(--font-weight-bold); letter-spacing: -1px; text-transform: uppercase;">
+            ${AppState.restaurant.name}
+          </h1>
+        </div>
+      `
       : `<h1 class="page-title" style="margin-bottom: 0;">${AppState.restaurant?.name || 'Menu'}</h1>`;
 
     app.innerHTML = `
       <div class="page">
-        <div class="page-header" style="display: flex; justify-content: space-between; align-items: center; padding: var(--space-6) var(--space-4); border-bottom: 1px solid var(--color-gray-200);">
-          <div style="display: flex; flex-direction: column; gap: var(--space-2);">
+        <div class="page-header" style="display: flex; justify-content: space-between; align-items: center; padding: var(--space-6) var(--space-4); background: var(--color-primary); color: white; border-bottom: none;">
+          <div style="display: flex; flex-direction: column; gap: var(--space-1);">
             ${logoHtml}
-            <p class="page-subtitle" style="margin: 0; font-weight: 500;">Table ${AppState.currentTable.tableNumber} • ${AppState.user.guestName}</p>
+            <p class="page-subtitle" style="margin: 0; font-weight: 500; color: rgba(255, 255, 255, 0.9);">Table ${AppState.currentTable.tableNumber} • ${AppState.user.guestName}</p>
           </div>
-          <button class="btn btn-secondary" id="trackOrderBtn" style="background: white; color: var(--color-primary); font-weight: 600; border: 2px solid var(--color-primary); padding: 10px 20px; border-radius: 24px; cursor: pointer; font-size: 14px; white-space: nowrap; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05); transition: all 0.2s;">
+          <button class="btn btn-secondary" id="trackOrderBtn" style="background: rgba(255, 255, 255, 0.2); color: white; font-weight: 600; border: 1px solid rgba(255, 255, 255, 0.3); padding: 8px 16px; border-radius: 24px; cursor: pointer; font-size: 13px; white-space: nowrap; backdrop-filter: blur(4px); transition: all 0.2s;">
             ${hasSubmittedItems ? '📦 Track Order' : '📋 Order Status'}
           </button>
         </div>
@@ -677,9 +704,19 @@ const CustomerUI = {
     const app = document.getElementById('app');
     app.innerHTML = `
       <div class="page">
-        <div class="page-header">
-          <h1 class="page-title">Order Status</h1>
-          <p class="page-subtitle">Table ${AppState.currentTable.tableNumber} • Order #${order.order_number}</p>
+        <div class="page-header" style="background: var(--color-primary); color: white; border-bottom: 2px solid var(--color-secondary); display: flex; align-items: center; justify-content: space-between; padding: var(--space-4) var(--space-6);">
+          <div style="display: flex; align-items: center; gap: var(--space-4);">
+            ${AppState.restaurant?.logoUrl ? 
+              `<img src="${AppState.restaurant.logoUrl}" alt="Logo" class="logo" style="height: 40px; width: auto; object-fit: contain;">` : 
+              `<span style="font-size: 1.5rem; font-weight: 900; letter-spacing: -1px; color: white;">SIZZLER</span>`
+            }
+            <div style="height: 24px; width: 1px; background: rgba(255,255,255,0.2);"></div>
+            <h1 class="page-title" style="color: white; font-size: var(--font-size-lg); font-weight: 800; margin: 0;">Order Status</h1>
+          </div>
+          <div style="text-align: right;">
+            <p class="page-subtitle" style="color: rgba(255, 255, 255, 0.8); font-size: 0.75rem; margin: 0;">Table ${AppState.currentTable.tableNumber}</p>
+            <p style="font-size: 0.65rem; color: rgba(255, 255, 255, 0.5); margin: 0;">#${order.order_number}</p>
+          </div>
         </div>
 
         <div class="container" style="margin-top: var(--space-6);">
@@ -729,12 +766,21 @@ const CustomerUI = {
             </div>
           </div>
 
-          ${order.status === 'served' ? `
+          ${order.payment_status === 'processing' ? `
+            <div style="text-align: center; padding: var(--space-6); background: var(--color-gray-50); border-radius: var(--radius-lg);">
+              <p style="color: var(--color-gray-600); margin-bottom: var(--space-2);">
+                ⏳ Processing Payment
+              </p>
+              <p style="font-size: var(--font-size-sm); color: var(--color-gray-500);">
+                Please proceed to the cashier desk or wait for the waiter.
+              </p>
+            </div>
+          ` : order.status === 'served' ? `
             <div style="display: flex; flex-direction: column; gap: var(--space-3);">
-              <button class="btn btn-primary btn-block btn-lg" onclick="CustomerUI.showPayment()" style="padding: var(--space-5); font-size: var(--font-size-lg); background: #30364F;">
+              <button class="btn btn-primary btn-block btn-lg" onclick="CustomerUI.showPayment()" style="padding: var(--space-5); font-size: var(--font-size-lg); background: var(--color-secondary); border: none;">
                 💵 Proceed to Payment
               </button>
-              <button class="btn btn-outline btn-block btn-lg" onclick="CustomerUI.showBillSplit()" style="padding: var(--space-5); font-size: var(--font-size-lg); border: 2px solid #30364F; color: #30364F;">
+              <button class="btn btn-outline btn-block btn-lg" onclick="CustomerUI.showBillSplit()" style="padding: var(--space-5); font-size: var(--font-size-lg); border: 2px solid var(--color-primary); color: var(--color-primary);">
                 👥 Split Bill
               </button>
             </div>
@@ -1108,19 +1154,57 @@ const CustomerUI = {
       {
         buttons: [
           { text: 'Cancel', primary: false },
-          { text: 'Payment Completed ✓', primary: true, onClick: 'CustomerUI.completePayment()' }
+          { text: 'Request Cash Payment', primary: true, onClick: 'CustomerUI.requestCashPayment()' }
         ]
       }
     );
   },
 
-  async completePayment() {
+  async requestCashPayment() {
     App.hideModal();
-    App.showLoading('Processing payment...');
+    App.showLoading('Sending request to cashier...');
 
     try {
-      // Save order details before completing (for the receipt)
-      const order = AppState.currentOrder;
+      const response = await API.requestCashPayment(AppState.currentTable.orderId, AppState.user.sessionToken);
+
+      if (response.status === 'success') {
+        App.hideLoading();
+        
+        App.showModal(
+          'Payment Processing',
+          `
+            <div style="text-align: center; padding: var(--space-4);">
+              <div class="spinner" style="margin: 0 auto var(--space-4); width: 40px; height: 40px; border-width: 4px;"></div>
+              <h3 style="margin-bottom: var(--space-2);">Cashier Notified</h3>
+              <p style="color: var(--color-gray-600); margin-bottom: var(--space-4);">
+                Please proceed to the cashier desk or wait for the waiter to arrive to collect your cash payment.
+              </p>
+            </div>
+          `,
+          {
+            buttons: [
+              { text: 'Close', primary: true, onClick: 'App.hideModal()' }
+            ]
+          }
+        );
+        
+        // Update local state so it doesn't prompt again
+        if (AppState.currentOrder) {
+          AppState.currentOrder.payment_status = 'processing';
+          this.showOrderStatus();
+        }
+      } else {
+        App.hideLoading();
+        App.showToast('Request failed. Please try again or ask the waiter.', 'error');
+      }
+    } catch (error) {
+      App.hideLoading();
+      console.error('Payment request error:', error);
+      App.showToast('Request failed. Please try again.', 'error');
+    }
+  },
+
+  showReceipt(order) {
       const orderNumber = order.order_number;
       const subtotal = parseFloat(order.subtotal || 0);
       const taxAmount = parseFloat(order.tax_amount || 0);
@@ -1131,10 +1215,6 @@ const CustomerUI = {
       const restaurantName = order.restaurant?.name || AppState.restaurant?.name || 'Restaurant';
       const tableNumber = AppState.currentTable.tableNumber;
 
-      const response = await API.completeOrder(AppState.currentTable.orderId, AppState.user.sessionToken);
-
-      if (response.status === 'success') {
-        App.hideLoading();
         
         // Clear session storage
         sessionStorage.clear();
@@ -1193,21 +1273,12 @@ const CustomerUI = {
               
               <div style="text-align: center; padding: var(--space-4); background: var(--color-gray-50); border-radius: 12px;">
                 <p style="color: var(--color-gray-600); font-size: var(--font-size-base);">
-                  We hope to see you again soon! 🍽️
+        We hope to see you again soon! 🍽️
                 </p>
               </div>
             </div>
           </div>
         `;
-      } else {
-        App.hideLoading();
-        App.showToast('Payment failed. Please try again.', 'error');
-      }
-    } catch (error) {
-      App.hideLoading();
-      console.error('Payment error:', error);
-      App.showToast('Payment failed. Please try again.', 'error');
-    }
   }
 };
 

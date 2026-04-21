@@ -54,6 +54,12 @@ const AppState = {
         const parsed = JSON.parse(saved);
         Object.assign(this.user, parsed.user || {});
         Object.assign(this.currentTable, parsed.currentTable || {});
+        
+        // Load restaurant branding
+        const savedBranding = sessionStorage.getItem('branding');
+        if (savedBranding) {
+          this.restaurant = JSON.parse(savedBranding);
+        }
       }
 
       // Check for auth token (staff) - Using sessionStorage for auto-logout on tab close
@@ -481,10 +487,12 @@ const AppState = {
         this.user.userId = response.data.user.userId;
         this.user.role = response.data.user.role;
         this.user.restaurantId = response.data.user.restaurantId;
+        this.restaurant = response.data.user.branding;
 
         // Save auth token
         sessionStorage.setItem('authToken', response.data.token);
         sessionStorage.setItem('user', JSON.stringify(response.data.user));
+        sessionStorage.setItem('branding', JSON.stringify(response.data.user.branding));
 
         this.save();
 

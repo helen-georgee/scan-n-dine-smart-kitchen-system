@@ -81,8 +81,8 @@ export const getClient = async () => {
   return client;
 };
 
-// Graceful shutdown
-const gracefulShutdown = async () => {
+// Graceful shutdown (Handled in server.js)
+export const closePool = async () => {
   console.log('🔄 Closing database pool...');
   try {
     await pool.end();
@@ -91,9 +91,5 @@ const gracefulShutdown = async () => {
     console.error('❌ Error closing database pool:', err);
   }
 };
-
-// Handle process termination
-process.on('SIGINT', gracefulShutdown);
-process.on('SIGTERM', gracefulShutdown);
 
 export default pool;

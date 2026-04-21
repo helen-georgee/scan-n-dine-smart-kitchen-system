@@ -760,3 +760,58 @@ export const completeOrder = catchAsync(async (req, res, next) => {
     data: { order }
   });
 });
+
+export const requestCashPayment = catchAsync(async (req, res, next) => {
+  const { orderId } = req.params;
+  const { sessionToken } = req.body;
+
+  console.log('[requestCashPayment] Received request for order:', orderId);
+  
+  if (!sessionToken) {
+    return next(new AppError('Session token is required', 400));
+  }
+
+  const validation = await QRService.validateGuestSession(sessionToken);
+  if (!validation.success) {
+    return next(new AppError(validation.error, 401));
+  }
+  
+  if (validation.guest.orderId !== parseInt(orderId)) {
+    return next(ErrorTypes.Forbidden('Access denied'));
+  }
+
+  const order = await Order.findByPk(orderId);
+  if (!order) {
+    return next(ErrorTypes.NotFound('Order'));
+  }
+
+  if (order.status !== 'served') {
+    return next(ErrorTypes.BadRequest(`Order must be served before payment. Current status: ${order.status}`));
+  }
+
+  // Update payment status to processing for cash
+  await order.update({
+    payment_status: 'processing'
+  });
+
+  const io = req.app.get('io');
+  
+  // Notify cashier about cash request
+  io.to(`restaurant-${order.restaurant_id}-cashier`).emit('cash-payment-requested', {
+    orderId: order.order_id,
+    orderNumber: order.order_number,
+    tableId: order.table_id,
+    message: `Table ${order.table_id} requested cash payment.`
+  });
+
+  // Notify order room so other customers see it's processing
+  io.to(`order-${orderId}`).emit('payment-processing', {
+    orderId,
+    message: 'Cash payment requested. Please see the cashier.'
+  });
+
+  res.status(200).json({
+    status: 'success',
+    message: 'Cash payment requested'
+  });
+});

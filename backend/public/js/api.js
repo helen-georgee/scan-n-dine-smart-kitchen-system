@@ -225,6 +225,10 @@ const API = {
     return this.call(`/orders/${orderId}/complete`, 'PATCH', { sessionToken }, false);
   },
 
+  async requestCashPayment(orderId, sessionToken) {
+    return this.call(`/orders/${orderId}/request-payment`, 'PATCH', { sessionToken }, false);
+  },
+
   /**
    * Logout
    */

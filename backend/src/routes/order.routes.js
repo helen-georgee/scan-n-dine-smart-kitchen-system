@@ -10,7 +10,8 @@ import {
   submitOrder,
   getAllOrders,
   updateOrderStatus,
-  completeOrder
+  completeOrder,
+  requestCashPayment
 } from '../controllers/order.controller.js';
 import { protect, restrictTo } from '../middleware/auth.js';
 
@@ -67,6 +68,13 @@ router.get('/:orderId/items-by-guest', getOrderItemsByGuest);
  * Body: { sessionToken, specialInstructions? }
  */
 router.post('/:orderId/submit', submitOrder);
+
+/**
+ * PATCH /api/orders/:orderId/request-payment
+ * Customer requests cash payment
+ * Body: { sessionToken }
+ */
+router.patch('/:orderId/request-payment', requestCashPayment);
 
 // ============================================
 // PROTECTED ROUTES (Admin/Kitchen/Cashier)

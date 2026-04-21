@@ -114,6 +114,13 @@ const CashierUI = {
       App.showToast(`Order from Table ${data.tableId} is ready!`, 'info');
       this.refreshOrders();
     });
+
+    if (SocketClient.socket) {
+      SocketClient.socket.on('cash-payment-requested', (data) => {
+        App.showToast(`Table ${data.tableId} requested cash payment.`, 'warning', 5000);
+        this.refreshOrders();
+      });
+    }
   },
 
   /**
@@ -125,11 +132,23 @@ const CashierUI = {
     app.innerHTML = `
       <div class="page">
         <div class="page-header">
-          <h1 class="page-title">Cashier Dashboard</h1>
-          <p class="page-subtitle">Manage orders and payments</p>
-          <button class="btn btn-secondary" onclick="CashierUI.logout()" style="position: absolute; right: 20px; top: 20px;">
-            Logout
-          </button>
+          <div style="display: flex; align-items: center; justify-content: space-between; max-width: 1280px; width: 100%; margin: 0 auto; padding: 0 var(--space-4);">
+            <div style="display: flex; align-items: center; gap: var(--space-4);">
+              ${AppState.restaurant?.logoUrl ? 
+                `<img src="${AppState.restaurant.logoUrl}" alt="Logo" class="logo" style="height: 45px; width: auto; object-fit: contain;" onerror="this.style.display='none'; this.nextElementSibling.style.display='block';">
+                 <span style="display: none; font-size: 1.5rem; font-weight: 900; letter-spacing: -1px; color: white;">${(AppState.restaurant?.name || 'Restaurant').toUpperCase()}</span>` : 
+                `<span style="font-size: 1.5rem; font-weight: 900; letter-spacing: -1px; color: white;">${(AppState.restaurant?.name || 'SIZZLER').toUpperCase()}</span>`
+              }
+              <div style="height: 30px; width: 2px; background: rgba(255,255,255,0.2);"></div>
+              <div>
+                <h1 class="page-title" style="font-size: var(--font-size-lg); line-height: 1;">Cashier Dashboard</h1>
+                <p class="page-subtitle" style="font-size: 0.75rem;">${AppState.restaurant?.name || 'Restaurant'} Management</p>
+              </div>
+            </div>
+            <button class="btn btn-secondary btn-sm" onclick="CashierUI.logout()" style="background: rgba(255,255,255,0.1); color: white; border: 1px solid rgba(255,255,255,0.2);">
+              Logout
+            </button>
+          </div>
         </div>
 
         <div class="container" style="margin-top: var(--space-6);">
@@ -145,6 +164,9 @@ const CashierUI = {
             </button>
             <button class="category-tab" onclick="CashierUI.switchTab('active')">
               Active Orders
+            </button>
+            <button class="category-tab" onclick="CashierUI.switchTab('payments')">
+              Payments
             </button>
           </div>
 
@@ -283,6 +305,10 @@ const CashierUI = {
       } else if (tab === 'active') {
         orders = await AppState.getAllOrders({ status: 'confirmed,preparing,ready' });
         content.innerHTML = this.renderActiveOrders(orders);
+      } else if (tab === 'payments') {
+        orders = await AppState.getAllOrders({ status: 'served' });
+        const payments = orders.filter(o => o.payment_status === 'processing');
+        content.innerHTML = this.renderPaymentOrders(payments);
       }
     } catch (error) {
       content.innerHTML = `
@@ -322,6 +348,12 @@ const CashierUI = {
           if (content) {
             content.innerHTML = this.renderActiveOrders(activeOrders);
           }
+        } else if (tabText.includes('Payments')) {
+          const paymentOrders = orders.filter(o => o.payment_status === 'processing' && o.status === 'served');
+          const content = document.getElementById('cashierContent');
+          if (content) {
+            content.innerHTML = this.renderPaymentOrders(paymentOrders);
+          }
         }
       }
     } catch (error) {
@@ -344,6 +376,25 @@ const CashierUI = {
     return `
       <div class="grid gap-4">
         ${orders.map(order => this.renderOrderCard(order, true)).join('')}
+      </div>
+    `;
+  },
+
+  /**
+   * Render payment orders
+   */
+  renderPaymentOrders(orders) {
+    if (orders.length === 0) {
+      return `
+        <div class="text-center" style="padding: var(--space-12);">
+          <p class="text-gray">No pending payments</p>
+        </div>
+      `;
+    }
+
+    return `
+      <div class="grid gap-4">
+        ${orders.map(order => this.renderOrderCard(order, false)).join('')}
       </div>
     `;
   },
@@ -408,9 +459,17 @@ const CashierUI = {
                 Confirm Order
               </button>
             ` : `
-              ${order.status === 'ready' ? `
+              ${order.payment_status === 'processing' ? `
+                <button class="btn btn-primary btn-block" onclick="CashierUI.completePayment(${order.order_id})" style="background: var(--color-success); border-color: var(--color-success);">
+                  <span style="margin-right: 8px;">💵</span> Complete Payment
+                </button>
+              ` : order.status === 'ready' ? `
                 <button class="btn btn-success btn-block" onclick="CashierUI.markServed(${order.order_id})">
                   Mark as Served
+                </button>
+              ` : order.status === 'served' ? `
+                <button class="btn btn-secondary btn-block" disabled style="background: var(--color-gray-100); color: var(--color-gray-600);">
+                  Served (Waiting for Payment)
                 </button>
               ` : `
                 <button class="btn btn-secondary btn-block" disabled>
@@ -504,6 +563,27 @@ const CashierUI = {
       SocketClient.disconnect();
     }
     this.showLogin();
+  },
+
+  async completePayment(orderId) {
+    if (!confirm('Are you sure you want to mark this order as paid in cash?')) return;
+    
+    App.showLoading('Confirming payment...');
+    try {
+      const response = await API.completeOrder(orderId, null);
+      if (response.status === 'success') {
+        App.hideLoading();
+        App.showToast('Payment completed successfully!', 'success');
+        this.refreshOrders();
+      } else {
+        App.hideLoading();
+        App.showToast('Failed to complete payment.', 'error');
+      }
+    } catch (error) {
+       App.hideLoading();
+       console.error('Complete payment error:', error);
+       App.showToast('Failed to complete payment.', 'error');
+    }
   }
 };
 

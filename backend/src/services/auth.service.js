@@ -66,7 +66,8 @@ export const loginUser = async (email, password) => {
   // 2. Check if user exists
   const result = await query(
     `SELECT u.user_id, u.email, u.password_hash, u.full_name, u.role, 
-            u.restaurant_id, u.is_active, r.name as restaurant_name, r.slug as restaurant_slug
+            u.restaurant_id, u.is_active, r.name as restaurant_name, r.slug as restaurant_slug,
+            r.logo_url, r.primary_color, r.secondary_color, r.font_family
      FROM users u
      LEFT JOIN restaurants r ON u.restaurant_id = r.restaurant_id
      WHERE u.email = $1`,
@@ -110,7 +111,13 @@ export const loginUser = async (email, password) => {
       role: user.role,
       restaurantId: user.restaurant_id,
       restaurantName: user.restaurant_name,
-      restaurantSlug: user.restaurant_slug
+      restaurantSlug: user.restaurant_slug,
+      branding: {
+        logoUrl: user.logo_url,
+        primaryColor: user.primary_color,
+        secondaryColor: user.secondary_color,
+        fontFamily: user.font_family
+      }
     },
     token,
     refreshToken

@@ -13,8 +13,14 @@ const App = {
     // Initialize state
     AppState.init();
 
+    // Apply branding (if available)
+    this.applyBranding();
+
     // Detect current page and set user role
     this.detectRole();
+
+    // Check if we are on a customer page and need to switch restaurants
+    this.checkRestaurantSwitch();
 
     // Initialize UI based on page
     this.initializeUI();
@@ -59,6 +65,25 @@ const App = {
     } else if (role === 'kitchen' && typeof KitchenUI !== 'undefined') {
       KitchenUI.init();
     }
+    
+    // Always re-apply branding after UI initialization to catch everything
+    this.applyBranding();
+  },
+
+  /**
+   * Check if we need to clear state due to restaurant mismatch in URL
+   */
+  checkRestaurantSwitch() {
+    const metaSlug = document.querySelector('meta[name="restaurant-slug"]')?.content;
+    
+    if (metaSlug && AppState.user.restaurantSlug && metaSlug !== AppState.user.restaurantSlug) {
+      console.log('[App] Restaurant switch detected! Clearing state for new restaurant:', metaSlug);
+      // Keep guest name if possible, but clear other session data
+      const guestName = AppState.user.guestName;
+      AppState.clear();
+      AppState.user.guestName = guestName;
+      AppState.save();
+    }
   },
 
   /**
@@ -77,6 +102,35 @@ const App = {
     EventSystem.on(EventSystem.EVENTS.ORDER_STATUS_CHANGED, (data) => {
       console.log('[App] Order status changed:', data);
     });
+  },
+
+  /**
+   * Apply restaurant branding to CSS variables
+   */
+  applyBranding() {
+    if (!AppState.restaurant) {
+      // Remove branding classes if no restaurant is loaded (e.g. login page)
+      document.body.removeAttribute('data-branded');
+      return;
+    }
+    
+    const branding = AppState.restaurant;
+    console.log('[App] Applying branding:', branding);
+
+    // Set a flag on body to enable/disable branded CSS rules
+    document.body.setAttribute('data-branded', 'true');
+
+    if (branding.primaryColor) {
+      document.documentElement.style.setProperty('--color-primary', branding.primaryColor);
+    }
+    
+    if (branding.secondaryColor) {
+      document.documentElement.style.setProperty('--color-secondary', branding.secondaryColor);
+    }
+    
+    if (branding.fontFamily) {
+      document.documentElement.style.setProperty('--font-family', `"${branding.fontFamily}", -apple-system, system-ui, sans-serif`);
+    }
   },
 
   /**

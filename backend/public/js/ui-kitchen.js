@@ -126,11 +126,23 @@ const KitchenUI = {
     app.innerHTML = `
       <div class="page">
         <div class="page-header">
-          <h1 class="page-title">Kitchen Dashboard</h1>
-          <p class="page-subtitle">Prepare orders</p>
-          <button class="btn btn-secondary" onclick="KitchenUI.logout()" style="position: absolute; right: 20px; top: 20px;">
-            Logout
-          </button>
+          <div style="display: flex; align-items: center; justify-content: space-between; max-width: 1280px; width: 100%; margin: 0 auto; padding: 0 var(--space-4);">
+            <div style="display: flex; align-items: center; gap: var(--space-4);">
+              ${AppState.restaurant?.logoUrl ? 
+                `<img src="${AppState.restaurant.logoUrl}" alt="Logo" class="logo" style="height: 45px; width: auto; object-fit: contain;" onerror="this.style.display='none'; this.nextElementSibling.style.display='block';">
+                 <span style="display: none; font-size: 1.5rem; font-weight: 900; letter-spacing: -1px; color: white;">${(AppState.restaurant?.name || 'Restaurant').toUpperCase()}</span>` : 
+                `<span style="font-size: 1.5rem; font-weight: 900; letter-spacing: -1px; color: white;">${(AppState.restaurant?.name || 'SIZZLER').toUpperCase()}</span>`
+              }
+              <div style="height: 30px; width: 2px; background: rgba(255,255,255,0.2);"></div>
+              <div>
+                <h1 class="page-title" style="font-size: var(--font-size-lg); line-height: 1;">Kitchen Dashboard</h1>
+                <p class="page-subtitle" style="font-size: 0.75rem;">${AppState.restaurant?.name || 'Restaurant'} Management</p>
+              </div>
+            </div>
+            <button class="btn btn-secondary btn-sm" onclick="KitchenUI.logout()" style="background: rgba(255,255,255,0.1); color: white; border: 1px solid rgba(255,255,255,0.2);">
+              Logout
+            </button>
+          </div>
         </div>
 
         <div class="container" style="margin-top: var(--space-6);">

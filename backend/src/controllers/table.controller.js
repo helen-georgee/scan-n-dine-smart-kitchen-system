@@ -99,8 +99,10 @@ export const getTableByQR = catchAsync(async (req, res, next) => {
       r.restaurant_id,
       r.name as restaurant_name,
       r.slug as restaurant_slug,
-      r.logo_url,
-      r.primary_color,
+      r.logo_url as logoUrl,
+      r.primary_color as primaryColor,
+      r.secondary_color as secondaryColor,
+      r.font_family as fontFamily,
       r.currency
     FROM tables t
     JOIN restaurants r ON t.restaurant_id = r.restaurant_id

@@ -139,8 +139,27 @@ const SocketClient = {
   },
 
   /**
-   * Request current order state
+   * Listen for order status updates
    */
+  onOrderStatusUpdated(callback) {
+    if (this.socket) {
+      this.socket.on('order-status-updated', callback);
+    }
+  },
+
+  onOrderCompleted(callback) {
+    if (this.socket) {
+      this.socket.on('order-completed', callback);
+    }
+  },
+
+  onPaymentProcessing(callback) {
+    if (this.socket) {
+      this.socket.on('payment-processing', callback);
+    }
+  },
+
+  /**
   requestOrderState() {
     if (this.socket) {
       this.socket.emit('request-order-state');

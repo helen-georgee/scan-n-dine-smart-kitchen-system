@@ -99,12 +99,10 @@ const AdminUI = {
     app.innerHTML = `
       <div class="page flex items-center justify-center">
         <div class="card" style="max-width: 420px; width: 100%; margin: auto;">
-          <div class="card-header">
-            <div style="background: var(--color-primary-gradient); color: white; padding: var(--space-6); margin: calc(-1 * var(--space-4)) calc(-1 * var(--space-4)) var(--space-6); border-radius: var(--radius-xl) var(--radius-xl) 0 0; text-align: center;">
-              <div style="font-size: 2rem; margin-bottom: var(--space-2);">🍽️</div>
-              <h2 style="font-size: var(--font-size-2xl); font-weight: var(--font-weight-bold); margin: 0;">Admin Login</h2>
-              <p style="opacity: 0.85; margin-top: var(--space-1); font-size: var(--font-size-sm);">Restaurant Management System</p>
-            </div>
+          <div class="card-header auth-card-header" style="background: #1f2937; color: white; padding: var(--space-6); margin: calc(-1 * var(--space-4)) calc(-1 * var(--space-4)) var(--space-6); border-radius: var(--radius-xl) var(--radius-xl) 0 0; text-align: center;">
+            <div style="font-size: 2rem; margin-bottom: var(--space-2);">🍽️</div>
+            <h2 style="font-size: var(--font-size-2xl); font-weight: var(--font-weight-bold); margin: 0;">Admin Login</h2>
+            <p style="opacity: 0.85; margin-top: var(--space-1); font-size: var(--font-size-sm);">Restaurant Management System</p>
           </div>
           <div class="card-body">
             <form onsubmit="AdminUI.handleLogin(event)">
@@ -178,12 +176,20 @@ const AdminUI = {
     app.innerHTML = `
       <div class="page">
         <div class="page-header">
-          <div style="display: flex; align-items: center; justify-content: space-between; max-width: 1280px; margin: 0 auto; padding: 0 var(--space-4);">
-            <div>
-              <h1 class="page-title">Admin Dashboard</h1>
-              <p class="page-subtitle">Manage your restaurant</p>
+          <div style="display: flex; align-items: center; justify-content: space-between; max-width: 1280px; width: 100%; margin: 0 auto; padding: 0 var(--space-4);">
+            <div style="display: flex; align-items: center; gap: var(--space-4);">
+              ${AppState.restaurant?.logoUrl ? 
+                `<img src="${AppState.restaurant.logoUrl}" alt="Logo" class="logo" style="height: 45px; width: auto; object-fit: contain;" onerror="this.style.display='none'; this.nextElementSibling.style.display='block';">
+                 <span style="display: none; font-size: 1.5rem; font-weight: 900; letter-spacing: -1px; color: white;">${(AppState.restaurant?.name || 'Restaurant').toUpperCase()}</span>` : 
+                `<span style="font-size: 1.5rem; font-weight: 900; letter-spacing: -1px; color: white;">${(AppState.restaurant?.name || 'SIZZLER').toUpperCase()}</span>`
+              }
+              <div style="height: 30px; width: 2px; background: rgba(255,255,255,0.2);"></div>
+              <div>
+                <h1 class="page-title" style="font-size: var(--font-size-lg); line-height: 1;">Admin Dashboard</h1>
+                <p class="page-subtitle" style="font-size: 0.75rem;">${AppState.restaurant?.name || 'Restaurant'} Management</p>
+              </div>
             </div>
-            <button class="btn btn-secondary btn-sm" onclick="AdminUI.logout()">
+            <button class="btn btn-secondary btn-sm" onclick="AdminUI.logout()" style="background: rgba(255,255,255,0.1); color: white; border: 1px solid rgba(255,255,255,0.2);">
               Logout
             </button>
           </div>

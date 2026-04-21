@@ -7,18 +7,18 @@
    CSS Variables (Design Tokens)
    ======================================== */
 :root {
-  /* NEW COLOR PALETTE - Dark Blue, Light Blue, Beige, Cream */
-  --color-primary: #30364F;           /* Dark navy blue */
-  --color-primary-dark: #252936;      /* Darker navy */
-  --color-primary-light: #4A5372;     /* Lighter navy */
-  --color-primary-gradient: linear-gradient(135deg, #30364F 0%, #4A5372 100%);
+  /* Generic Defaults (Overridden by JS for each restaurant) */
+  --color-primary: #FF6B35;           /* Original Orange */
+  --color-primary-dark: #cc562a;
+  --color-primary-light: #ff895d;
+  --color-primary-gradient: linear-gradient(135deg, var(--color-primary) 0%, var(--color-primary-dark) 100%);
 
-  /* Secondary colors - Light blue */
-  --color-secondary: #ACBAC4;         /* Light blue-gray */
-  --color-secondary-dark: #8A9AA8;    /* Darker light blue */
-  --color-secondary-light: #C5D3DD;   /* Lighter blue */
+  /* Secondary colors */
+  --color-secondary: #004E89;         /* Original Blue */
+  --color-secondary-dark: #003257;
+  --color-secondary-light: #0060a8;
 
-  /* Accent colors - Beige/Cream */
+  /* Accent colors */
   --color-accent: #E1D9BC;            /* Beige */
   --color-accent-light: #F0F0DB;      /* Cream/light beige */
   
@@ -592,6 +592,9 @@ a {
 /* ========================================
    Category Navigation
    ======================================== */
+/* ========================================
+   Category Navigation
+   ======================================== */
 .category-nav {
   display: flex;
   gap: var(--space-2);
@@ -599,8 +602,8 @@ a {
   overflow-x: auto;
   background: var(--color-white);
   position: sticky;
-  top: 100px;
-  z-index: var(--z-sticky);
+  top: 86px;
+  z-index: calc(var(--z-sticky) - 1);
   box-shadow: var(--shadow-sm);
   -webkit-overflow-scrolling: touch;
   scrollbar-width: none;
@@ -621,6 +624,9 @@ a {
   min-height: 44px;
   display: flex;
   align-items: center;
+  border: none;
+  cursor: pointer;
+  font-family: inherit;
 }
 
 .category-tab:hover {
@@ -628,9 +634,10 @@ a {
 }
 
 .category-tab.active {
-  background: var(--color-primary-gradient);
+  background: var(--color-primary);
   color: var(--color-white);
-  box-shadow: var(--shadow-md);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+  transform: translateY(-1px);
 }
 
 /* ========================================
