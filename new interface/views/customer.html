@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>ScannDine — Menu</title>
+  <link rel="stylesheet" href="/public/css/common.css">
+  <link rel="stylesheet" href="/public/css/customer.css">
+</head>
+<body>
+  <div id="app">
+
+    <!-- Join Screen -->
+    <div class="screen" id="joinScreen">
+      <div class="join-container">
+        <div class="join-brand">
+          <span class="join-icon">🍽️</span>
+          <h1>Scann<span class="text-accent">Dine</span></h1>
+          <p class="join-subtitle">Table 1</p>
+        </div>
+        <div class="join-form">
+          <input type="text" id="guestNameInput" placeholder="Enter your name (optional)" class="input-field" maxlength="20">
+          <button class="btn btn-primary btn-lg btn-block" id="joinBtn" onclick="joinTable()">
+            Join Table
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Main App Screen -->
+    <div class="screen" id="mainScreen" style="display:none;">
+
+      <!-- Top Bar -->
+      <header class="top-bar">
+        <div class="top-bar-left">
+          <span class="top-bar-table">Table 1</span>
+          <span class="guest-badge" id="guestBadge">Guest 1</span>
+        </div>
+        <div class="top-bar-right">
+          <div class="top-bar-guests" id="topBarGuests">👥 1</div>
+        </div>
+      </header>
+
+      <!-- Tab Navigation -->
+      <nav class="tab-nav" id="tabNav">
+        <button class="tab-btn active" data-tab="menu" onclick="switchTab('menu')">🍽️ Menu</button>
+        <button class="tab-btn" data-tab="cart" onclick="switchTab('cart')">
+          🛒 Cart <span class="tab-count" id="cartCount" style="display:none;">0</span>
+        </button>
+        <button class="tab-btn" data-tab="status" onclick="switchTab('status')">📋 Status</button>
+        <button class="tab-btn" data-tab="payment" onclick="switchTab('payment')">💳 Pay</button>
+      </nav>
+
+      <!-- Menu Tab -->
+      <div class="tab-content active" id="tabMenu">
+        <!-- Category Pills -->
+        <div class="category-bar" id="categoryBar"></div>
+        <!-- Menu Grid -->
+        <div class="menu-grid stagger" id="menuGrid"></div>
+      </div>
+
+      <!-- Cart Tab -->
+      <div class="tab-content" id="tabCart">
+        <div id="cartContent"></div>
+      </div>
+
+      <!-- Status Tab -->
+      <div class="tab-content" id="tabStatus">
+        <div id="statusContent"></div>
+      </div>
+
+      <!-- Payment Tab -->
+      <div class="tab-content" id="tabPayment">
+        <div id="paymentContent"></div>
+      </div>
+
+      <!-- Sticky Cart Bar -->
+      <div class="sticky-cart-bar" id="stickyCartBar" style="display:none;" onclick="switchTab('cart')">
+        <span id="stickyCartText">View Cart</span>
+        <span id="stickyCartTotal">0.00 EGP</span>
+      </div>
+
+      <!-- Call Waiter FAB -->
+      <button class="fab-waiter" id="fabWaiter" onclick="callWaiter()" title="Call Waiter">
+        🔔
+      </button>
+    </div>
+
+    <!-- Receipt Screen -->
+    <div class="screen" id="receiptScreen" style="display:none;">
+      <div class="receipt-wrapper" id="receiptContent"></div>
+    </div>
+
+    <!-- Thank You Screen -->
+    <div class="screen" id="thankYouScreen" style="display:none;">
+      <div class="thankyou-container">
+        <div class="thankyou-icon">🎉</div>
+        <h1>Thank You!</h1>
+        <p>Your dining experience has ended.</p>
+        <p class="text-muted">We hope you enjoyed your meal!</p>
+      </div>
+    </div>
+
+    <!-- Item Detail Modal (Bottom Sheet) -->
+    <div class="item-modal-overlay" id="itemModal" style="display:none;" onclick="closeItemModal(event)">
+      <div class="item-modal" id="itemModalContent">
+        <!-- Populated by JS -->
+      </div>
+    </div>
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/public/js/shared.js"></script>
+  <script src="/public/js/customer.js"></script>
+</body>
+</html>

@@ -1,0 +1,177 @@
+/* ═══════════════════════════════════════════════════════════════
+   Kitchen Display — Dark theme, high visibility
+   ═══════════════════════════════════════════════════════════════ */
+
+.kitchen-container {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.kitchen-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-lg) var(--space-xl);
+  background: var(--bg-primary);
+  border-bottom: 2px solid var(--accent);
+}
+
+.kitchen-brand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+}
+
+.kitchen-brand span { font-size: 1.5rem; }
+.kitchen-brand h1 {
+  font-size: 1.3rem;
+  font-weight: 800;
+}
+
+.kitchen-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+}
+
+.kitchen-time {
+  font-family: var(--font-display);
+  font-size: 1.1rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.kitchen-main {
+  flex: 1;
+  padding: var(--space-xl);
+}
+
+.kitchen-orders {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(350px, 1fr));
+  gap: var(--space-lg);
+}
+
+/* Order Card */
+.k-order-card {
+  background: var(--bg-elevated);
+  border: 1px solid rgba(255,255,255,0.06);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  animation: scaleIn 0.4s ease-out;
+  transition: all var(--transition-base);
+}
+
+.k-order-card.status-confirmed {
+  border-left: 4px solid var(--info);
+}
+
+.k-order-card.status-preparing {
+  border-left: 4px solid var(--warning);
+}
+
+.k-order-card.status-ready {
+  border-left: 4px solid var(--success);
+}
+
+.k-card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: var(--space-md) var(--space-lg);
+  background: var(--bg-surface);
+}
+
+.k-card-id {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 0.9rem;
+}
+
+.k-card-time {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.k-card-body {
+  padding: var(--space-lg);
+}
+
+.k-card-table {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  margin-bottom: var(--space-md);
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+}
+
+.k-card-table strong {
+  color: var(--accent);
+  font-family: var(--font-display);
+}
+
+.k-item-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 8px 0;
+  border-bottom: 1px solid rgba(255,255,255,0.03);
+  font-size: 0.9rem;
+}
+
+.k-item-row:last-child {
+  border-bottom: none;
+}
+
+.k-item-name {
+  flex: 1;
+}
+
+.k-item-qty {
+  font-family: var(--font-display);
+  font-weight: 700;
+  color: var(--accent);
+  margin-left: var(--space-md);
+  min-width: 30px;
+  text-align: center;
+}
+
+.k-item-guest {
+  font-size: 0.7rem;
+  color: var(--text-muted);
+  margin-left: var(--space-sm);
+}
+
+.k-card-instructions {
+  margin-top: var(--space-md);
+  padding: var(--space-sm) var(--space-md);
+  background: var(--warning-bg);
+  border-radius: var(--radius-sm);
+  font-size: 0.8rem;
+  color: var(--warning);
+}
+
+.k-card-actions {
+  padding: var(--space-md) var(--space-lg);
+  border-top: 1px solid rgba(255,255,255,0.05);
+  display: flex;
+  gap: var(--space-sm);
+}
+
+/* Status animation */
+.k-order-card.status-preparing .k-card-header {
+  background: var(--warning-bg);
+}
+
+.k-order-card.status-ready .k-card-header {
+  background: var(--success-bg);
+}
+
+@media (max-width: 600px) {
+  .kitchen-orders {
+    grid-template-columns: 1fr;
+  }
+}

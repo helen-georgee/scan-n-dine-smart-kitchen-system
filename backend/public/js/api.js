@@ -75,10 +75,11 @@ const API = {
   /**
    * Scan QR code and join table
    */
-  async scanQR(qrToken, guestName = null) {
+  async scanQR(qrToken, guestName = null, sessionToken = null) {
     return this.call('/orders/scan', 'POST', {
       qrToken,
       guestName,
+      sessionToken,
       deviceInfo: navigator.userAgent
     });
   },

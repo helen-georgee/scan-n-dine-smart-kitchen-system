@@ -136,16 +136,16 @@ const CashierUI = {
             <div style="display: flex; align-items: center; gap: var(--space-4);">
               ${AppState.restaurant?.logoUrl ? 
                 `<img src="${AppState.restaurant.logoUrl}" alt="Logo" class="logo" style="height: 45px; width: auto; object-fit: contain;" onerror="this.style.display='none'; this.nextElementSibling.style.display='block';">
-                 <span style="display: none; font-size: 1.5rem; font-weight: 900; letter-spacing: -1px; color: white;">${(AppState.restaurant?.name || 'Restaurant').toUpperCase()}</span>` : 
-                `<span style="font-size: 1.5rem; font-weight: 900; letter-spacing: -1px; color: white;">${(AppState.restaurant?.name || 'SIZZLER').toUpperCase()}</span>`
+                 <span style="display: none; font-size: 1.5rem; font-weight: 900; letter-spacing: -1px; color: var(--color-on-primary, white);">${(AppState.restaurant?.name || 'Restaurant').toUpperCase()}</span>` : 
+                `<span style="font-size: 1.5rem; font-weight: 900; letter-spacing: -1px; color: var(--color-on-primary, white);">${(AppState.restaurant?.name || 'SIZZLER').toUpperCase()}</span>`
               }
               <div style="height: 30px; width: 2px; background: rgba(255,255,255,0.2);"></div>
               <div>
-                <h1 class="page-title" style="font-size: var(--font-size-lg); line-height: 1;">Cashier Dashboard</h1>
-                <p class="page-subtitle" style="font-size: 0.75rem;">${AppState.restaurant?.name || 'Restaurant'} Management</p>
+                <h1 class="page-title" style="font-size: var(--font-size-lg); line-height: 1; color: var(--color-on-primary, white);">Cashier Dashboard</h1>
+                <p class="page-subtitle" style="font-size: 0.75rem; color: var(--color-on-primary, white); opacity: 0.8;">${AppState.restaurant?.name || 'Restaurant'} Management</p>
               </div>
             </div>
-            <button class="btn btn-secondary btn-sm" onclick="CashierUI.logout()" style="background: rgba(255,255,255,0.1); color: white; border: 1px solid rgba(255,255,255,0.2);">
+            <button class="btn btn-secondary btn-sm" onclick="CashierUI.logout()" style="background: rgba(255,255,255,0.1); color: var(--color-on-primary, white); border: 1px solid rgba(255,255,255,0.2);">
               Logout
             </button>
           </div>
@@ -165,8 +165,8 @@ const CashierUI = {
             <button class="category-tab" onclick="CashierUI.switchTab('active')">
               Active Orders
             </button>
-            <button class="category-tab" onclick="CashierUI.switchTab('payments')">
-              Payments
+            <button class="category-tab" onclick="CashierUI.switchTab('payments')" id="paymentsTab">
+              Payments <span id="paymentBadge" class="badge badge-error" style="display: none; margin-left: 5px; font-size: 0.7rem;">0</span>
             </button>
           </div>
 
@@ -306,8 +306,8 @@ const CashierUI = {
         orders = await AppState.getAllOrders({ status: 'confirmed,preparing,ready' });
         content.innerHTML = this.renderActiveOrders(orders);
       } else if (tab === 'payments') {
-        orders = await AppState.getAllOrders({ status: 'served' });
-        const payments = orders.filter(o => o.payment_status === 'processing');
+        const allOrders = await AppState.getAllOrders();
+        const payments = allOrders.filter(o => o.payment_status === 'processing');
         content.innerHTML = this.renderPaymentOrders(payments);
       }
     } catch (error) {
@@ -349,11 +349,23 @@ const CashierUI = {
             content.innerHTML = this.renderActiveOrders(activeOrders);
           }
         } else if (tabText.includes('Payments')) {
-          const paymentOrders = orders.filter(o => o.payment_status === 'processing' && o.status === 'served');
+          const paymentOrders = orders.filter(o => o.payment_status === 'processing');
           const content = document.getElementById('cashierContent');
           if (content) {
             content.innerHTML = this.renderPaymentOrders(paymentOrders);
           }
+        }
+      }
+
+      // Update badge
+      const paymentCount = orders.filter(o => o.payment_status === 'processing').length;
+      const badge = document.getElementById('paymentBadge');
+      if (badge) {
+        if (paymentCount > 0) {
+          badge.textContent = paymentCount;
+          badge.style.display = 'inline-block';
+        } else {
+          badge.style.display = 'none';
         }
       }
     } catch (error) {

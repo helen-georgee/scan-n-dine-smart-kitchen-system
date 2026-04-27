@@ -9,7 +9,7 @@ import QRService from '../services/qr.service.js';
  * Body: { qrToken, guestName?, deviceInfo? }
  */
 export const scanQRAndJoin = catchAsync(async (req, res, next) => {
-  const { qrToken, guestName, deviceInfo } = req.body;
+  const { qrToken, guestName, deviceInfo, sessionToken } = req.body;
 
   if (!qrToken) {
     return next(ErrorTypes.BadRequest('QR token is required'));
@@ -19,7 +19,8 @@ export const scanQRAndJoin = catchAsync(async (req, res, next) => {
   const result = await QRService.handleQRScan(
     qrToken,
     guestName,
-    deviceInfo || req.headers['user-agent']
+    deviceInfo || req.headers['user-agent'],
+    sessionToken
   );
 
   if (!result.success) {
@@ -780,7 +781,9 @@ export const requestCashPayment = catchAsync(async (req, res, next) => {
     return next(ErrorTypes.Forbidden('Access denied'));
   }
 
-  const order = await Order.findByPk(orderId);
+  const order = await Order.findByPk(orderId, {
+    include: [{ model: Table, as: 'table' }]
+  });
   if (!order) {
     return next(ErrorTypes.NotFound('Order'));
   }
@@ -801,7 +804,8 @@ export const requestCashPayment = catchAsync(async (req, res, next) => {
     orderId: order.order_id,
     orderNumber: order.order_number,
     tableId: order.table_id,
-    message: `Table ${order.table_id} requested cash payment.`
+    tableNumber: order.table?.table_number || order.table_id,
+    message: `Table ${order.table?.table_number || order.table_id} requested cash payment.`
   });
 
   // Notify order room so other customers see it's processing

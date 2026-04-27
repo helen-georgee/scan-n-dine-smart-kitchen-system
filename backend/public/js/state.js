@@ -148,7 +148,15 @@ const AppState = {
           allergens: item.allergens
         }));
 
-        this.restaurant = menuRes.data.restaurant;
+        const res = menuRes.data.restaurant;
+        // Normalize branding properties
+        this.restaurant = {
+          ...res,
+          primary_color: res.primary_color || res.primaryColor,
+          secondary_color: res.secondary_color || res.secondaryColor,
+          font_family: res.font_family || res.fontFamily,
+          logo_url: res.logo_url || res.logoUrl
+        };
       }
 
       if (categoriesRes.status === 'success') {
@@ -176,7 +184,7 @@ const AppState = {
    */
   async scanQR(qrToken, guestName = null) {
     try {
-      const response = await API.scanQR(qrToken, guestName);
+      const response = await API.scanQR(qrToken, guestName, this.user.sessionToken);
 
       if (response.status === 'success') {
         const { restaurant, table, order, guest } = response.data;
@@ -196,7 +204,13 @@ const AppState = {
         this.currentTable.orderNumber = order.orderNumber;
         this.currentTable.status = order.status === 'pending' ? 'pending' : 'ordered';
 
-        this.restaurant = restaurant;
+        this.restaurant = {
+          ...restaurant,
+          primary_color: restaurant.primary_color || restaurant.primaryColor,
+          secondary_color: restaurant.secondary_color || restaurant.secondaryColor,
+          font_family: restaurant.font_family || restaurant.fontFamily,
+          logo_url: restaurant.logo_url || restaurant.logoUrl
+        };
 
         this.save();
 
@@ -233,6 +247,37 @@ const AppState = {
       if (response.status === 'success') {
         this.currentOrder = response.data.order;
         
+        // Calculate guest count from order if available
+        if (this.currentOrder.guests && Array.isArray(this.currentOrder.guests)) {
+          // Use a Map to ensure unique guests by guest_id 
+          const uniqueGuests = new Map();
+          this.currentOrder.guests.forEach(g => uniqueGuests.set(g.guest_id, g));
+          
+          // Force include current user to be sure (in case backend delay)
+          if (this.user.guestId) {
+            uniqueGuests.set(this.user.guestId, {
+              guest_id: this.user.guestId,
+              guest_name: this.user.guestName || 'Me',
+              joined_at: new Date().toISOString()
+            });
+          }
+          
+          this.currentOrder.guests = Array.from(uniqueGuests.values());
+          this.guestCount = this.currentOrder.guests.length;
+        } else if (this.currentOrder.items) {
+          // Fallback: count unique guest names/IDs in items
+          const guests = new Set();
+          this.currentOrder.items.forEach(item => {
+            if (item.guest_id) guests.add(item.guest_id);
+            else if (item.added_by) guests.add(item.added_by);
+          });
+          // Also include self
+          if (this.user.guestId) guests.add(this.user.guestId);
+          this.guestCount = Math.max(1, guests.size);
+        } else {
+          this.guestCount = 1;
+        }
+        
         // Update table status
         if (this.currentOrder.status !== 'pending') {
           this.currentTable.status = 'ordered';
@@ -258,11 +303,27 @@ const AppState = {
    */
   async addToCart(menuItemId, quantity = 1) {
     try {
-      const response = await API.addItem(
-        this.user.sessionToken,
-        menuItemId,
-        quantity
+      // SMART GROUPING: Check if this item is already in the pending cart
+      const pendingItems = this.getCartItems();
+      const existingItem = pendingItems.find(item => 
+        String(item.menuItemId) === String(menuItemId)
       );
+
+      let response;
+      if (existingItem) {
+        console.log(`[AppState] Grouping item: ${menuItemId}, adding ${quantity} to existing ${existingItem.quantity}`);
+        response = await API.updateItem(
+          existingItem.orderItemId,
+          this.user.sessionToken,
+          existingItem.quantity + quantity
+        );
+      } else {
+        response = await API.addItem(
+          this.user.sessionToken,
+          menuItemId,
+          quantity
+        );
+      }
 
       if (response.status === 'success') {
         // Reload order to get updated data
@@ -280,7 +341,7 @@ const AppState = {
       return false;
     } catch (error) {
       console.error('Error adding to cart:', error);
-      throw error;
+      return false; // Return false instead of throwing to avoid double errors in UI
     }
   },
 
@@ -380,64 +441,59 @@ const AppState = {
 
     // Only return items that are still pending (not submitted)
     return this.currentOrder.items
-      .filter(item => item.item_status === 'pending' || !item.item_status) // Filter pending only
-      .map(item => ({
-        id: item.order_item_id,
-        orderItemId: item.order_item_id,
-        menuItemId: item.menu_item_id,
-        name: item.menuItem.name,
-        description: item.menuItem.description,
-        price: parseFloat(item.unit_price),
-        quantity: item.quantity,
-        image: item.menuItem.image_url,
-        subtotal: parseFloat(item.subtotal),
-        addedBy: item.addedByGuest?.guest_name || null,
-        itemStatus: item.item_status || 'pending'
-      }));
+      .filter(item => item.item_status === 'pending' || !item.item_status)
+      .map(item => this._normalizeOrderItem(item));
   },
 
   getSubmittedItems() {
     if (!this.currentOrder) return [];
     
-    // Check if submittedItems array exists (from API response)
+    // Check if submittedItems array exists (from API response) - this is a convenience array
     if (this.currentOrder.submittedItems && Array.isArray(this.currentOrder.submittedItems)) {
-      return this.currentOrder.submittedItems.map(item => ({
-        id: item.order_item_id,
-        orderItemId: item.order_item_id,
-        menuItemId: item.menu_item_id,
-        name: item.menuItem.name,
-        description: item.menuItem.description,
-        price: parseFloat(item.unit_price),
-        quantity: item.quantity,
-        image: item.menuItem.image_url,
-        subtotal: parseFloat(item.subtotal),
-        addedBy: item.addedByGuest?.guest_name || null,
-        itemStatus: item.item_status || 'submitted',
-        submittedAt: item.submitted_at
-      }));
+      return this.currentOrder.submittedItems.map(item => this._normalizeOrderItem(item));
     }
     
-    // Fallback: check items array for submitted items
+    // Fallback: check items array for anything that is NOT pending
     if (this.currentOrder.items && Array.isArray(this.currentOrder.items)) {
       return this.currentOrder.items
-        .filter(item => item.item_status === 'submitted')
-        .map(item => ({
-          id: item.order_item_id,
-          orderItemId: item.order_item_id,
-          menuItemId: item.menu_item_id,
-          name: item.menuItem.name,
-          description: item.menuItem.description,
-          price: parseFloat(item.unit_price),
-          quantity: item.quantity,
-          image: item.menuItem.image_url,
-          subtotal: parseFloat(item.subtotal),
-          addedBy: item.addedByGuest?.guest_name || null,
-          itemStatus: item.item_status,
-          submittedAt: item.submitted_at
-        }));
+        .filter(item => item.item_status !== 'pending' && item.item_status !== 'cancelled')
+        .map(item => this._normalizeOrderItem(item));
     }
     
     return [];
+  },
+
+  /**
+   * Internal helper to normalize order item format
+   */
+  _normalizeOrderItem(item) {
+    if (!item) return null;
+    
+    // Unify primary key (order_item_id is what's used for updates/deletes)
+    const id = item.order_item_id || item.orderItemId || item.id;
+    
+    // Unify menu item identifier
+    const menuItemId = item.menu_item_id || item.menuItemId || item.menuItem?.menu_item_id || item.menuItem?.id;
+    
+    // Unify visual properties
+    const itemName = item.name || item.menuItem?.name || 'Unknown Item';
+    const itemDescription = item.description || item.menuItem?.description || '';
+    const itemImage = item.image || item.menuItem?.image_url || 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=200';
+    
+    return {
+      id: id,
+      orderItemId: id, // Keep alias for compatibility
+      menuItemId: menuItemId,
+      name: itemName,
+      description: itemDescription,
+      price: parseFloat(item.unit_price || item.price || item.menuItem?.price || 0),
+      quantity: parseInt(item.quantity) || 0,
+      image: itemImage,
+      subtotal: parseFloat(item.subtotal || 0),
+      addedBy: item.addedByGuest?.guest_name || item.addedBy || item.guest_name || null,
+      itemStatus: item.item_status || item.itemStatus || 'pending',
+      submittedAt: item.submitted_at || item.submittedAt || null
+    };
   },
 
   hasSubmittedItems() {

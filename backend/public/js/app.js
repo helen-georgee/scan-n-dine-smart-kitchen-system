@@ -120,17 +120,41 @@ const App = {
     // Set a flag on body to enable/disable branded CSS rules
     document.body.setAttribute('data-branded', 'true');
 
-    if (branding.primaryColor) {
-      document.documentElement.style.setProperty('--color-primary', branding.primaryColor);
+    const primary = branding.primary_color || branding.primaryColor;
+    const secondary = branding.secondary_color || branding.secondaryColor;
+    const font = branding.font_family || branding.fontFamily;
+
+    if (primary) {
+      document.documentElement.style.setProperty('--color-primary', primary);
+      
+      // Calculate and set contrast color for text on primary background
+      const onPrimary = this.getContrastColor(primary);
+      document.documentElement.style.setProperty('--color-on-primary', onPrimary);
     }
     
-    if (branding.secondaryColor) {
-      document.documentElement.style.setProperty('--color-secondary', branding.secondaryColor);
+    if (secondary) {
+      document.documentElement.style.setProperty('--color-secondary', secondary);
     }
     
-    if (branding.fontFamily) {
-      document.documentElement.style.setProperty('--font-family', `"${branding.fontFamily}", -apple-system, system-ui, sans-serif`);
+    if (font) {
+      document.documentElement.style.setProperty('--font-family', `"${font}", -apple-system, system-ui, sans-serif`);
     }
+  },
+
+  /**
+   * Helper to get best contrast color (black or white) for a hex color
+   */
+  getContrastColor(hexColor) {
+    if (!hexColor || hexColor === 'transparent') return '#FFFFFF';
+    const hex = hexColor.replace('#', '');
+    if (hex.length !== 6 && hex.length !== 3) return '#FFFFFF';
+    
+    const r = parseInt(hex.length === 3 ? hex[0]+hex[0] : hex.substr(0, 2), 16);
+    const g = parseInt(hex.length === 3 ? hex[1]+hex[1] : hex.substr(2, 2), 16);
+    const b = parseInt(hex.length === 3 ? hex[2]+hex[2] : hex.substr(4, 2), 16);
+    
+    const brightness = (r * 299 + g * 587 + b * 114) / 1000;
+    return brightness > 155 ? '#000000' : '#FFFFFF';
   },
 
   /**
@@ -219,7 +243,7 @@ const App = {
         <div class="modal-body">
           ${content}
         </div>
-        <div class="modal-footer">
+        <div class="modal-footer" style="${options.hideFooter ? 'display: none !important;' : ''}">
           ${this.renderModalButtons(options.buttons || [])}
         </div>
       </div>

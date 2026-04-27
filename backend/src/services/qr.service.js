@@ -231,27 +231,46 @@ class QRService {
    * @param {number} orderId - Order ID
    * @param {string} guestName - Guest's name (optional, can be "Guest 1", "Guest 2", etc.)
    * @param {string} deviceInfo - User agent or device info
+   * @param {string} sessionToken - Existing session token to update (optional)
    * @returns {Promise<Object>} Guest session information
    */
-  async createGuestSession(orderId, guestName = null, deviceInfo = null) {
+  async createGuestSession(orderId, guestName = null, deviceInfo = null, sessionToken = null) {
     try {
-      // Generate unique session token
-      const sessionToken = crypto.randomBytes(32).toString('hex');
+      const { OrderGuest } = await import('../models/index.js');
+
+      // If sessionToken provided, try to update existing guest
+      if (sessionToken) {
+        const existingGuest = await OrderGuest.findOne({ 
+          where: { session_token: sessionToken, order_id: orderId } 
+        });
+        
+        if (existingGuest) {
+          if (guestName) {
+            await existingGuest.update({ guest_name: guestName, device_info: deviceInfo });
+          }
+          return {
+            success: true,
+            guestId: existingGuest.guest_id,
+            guestName: existingGuest.guest_name,
+            sessionToken: existingGuest.session_token
+          };
+        }
+      }
+
+      // Generate unique session token if not updating
+      const newSessionToken = crypto.randomBytes(32).toString('hex');
 
       // If no guest name provided, generate one
       if (!guestName) {
-        // Count existing guests for this order
-        const { OrderGuest } = await import('../models/index.js');
         const guestCount = await OrderGuest.count({ where: { order_id: orderId } });
         guestName = `Guest ${guestCount + 1}`;
       }
 
       // Create guest record
-      const { OrderGuest } = await import('../models/index.js');
       const guest = await OrderGuest.create({
         order_id: orderId,
         guest_name: guestName,
-        session_token: sessionToken,
+        session_token: newSessionToken,
         device_info: deviceInfo
       });
 
@@ -333,9 +352,10 @@ class QRService {
    * @param {string} qrToken - QR token from URL
    * @param {string} guestName - Optional guest name
    * @param {string} deviceInfo - User agent
+   * @param {string} sessionToken - Optional existing session token
    * @returns {Promise<Object>} Complete session information
    */
-  async handleQRScan(qrToken, guestName = null, deviceInfo = null) {
+  async handleQRScan(qrToken, guestName = null, deviceInfo = null, sessionToken = null) {
     try {
       // Step 1: Validate QR code
       const qrValidation = await this.validateQRCode(qrToken);
@@ -351,11 +371,12 @@ class QRService {
         restaurant.restaurantId
       );
 
-      // Step 3: Create guest session
+      // Step 3: Create or update guest session
       const guestSession = await this.createGuestSession(
         session.orderId,
         guestName,
-        deviceInfo
+        deviceInfo,
+        sessionToken
       );
 
       // Track QR scan (optional analytics)

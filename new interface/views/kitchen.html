@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ScannDine — Kitchen Display</title>
+  <link rel="stylesheet" href="/public/css/common.css">
+  <link rel="stylesheet" href="/public/css/kitchen.css">
+</head>
+<body>
+  <div id="app" class="kitchen-container">
+    <header class="kitchen-header">
+      <div class="kitchen-brand">
+        <span>🍳</span>
+        <h1>Kitchen Display</h1>
+      </div>
+      <div class="kitchen-meta">
+        <span class="demo-badge">LIVE</span>
+        <div class="kitchen-time" id="kitchenTime"></div>
+      </div>
+    </header>
+
+    <main class="kitchen-main" id="kitchenMain">
+      <div class="empty-state" id="kitchenEmpty">
+        <div class="empty-icon">🍳</div>
+        <div class="empty-text">Waiting for orders...</div>
+        <p style="color:var(--text-muted);font-size:0.85rem;margin-top:8px;">Orders will appear here when customers submit them</p>
+      </div>
+
+      <div class="kitchen-orders" id="kitchenOrders" style="display:none;"></div>
+    </main>
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/public/js/shared.js"></script>
+  <script src="/public/js/kitchen.js"></script>
+</body>
+</html>
