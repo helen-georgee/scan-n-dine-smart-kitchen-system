@@ -279,60 +279,173 @@ const SuperAdminUI = {
     }
   },
 
+  /**
+   * Extract a brand name from a restaurant name.
+   * e.g. "McDonald's Cairo Downtown" → "McDonald's"
+   *      "Pizza Hut Alexandria"      → "Pizza Hut"
+   *      "Solo Restaurant"           → "Solo Restaurant" (kept as-is if unique)
+   *
+   * Strategy: group by every unique prefix that more than one restaurant shares.
+   * If no shared prefix exists the restaurant is its own brand.
+   */
+  extractBrandGroups(restaurants) {
+    // Build a map of name → [restaurants]
+    // Try progressively shorter prefixes (word-by-word from left) to find shared ones
+    const groups = {};
+
+    restaurants.forEach(r => {
+      const words = r.name.trim().split(/\s+/);
+      let bestBrand = r.name; // fallback: full name
+
+      // Try longest prefix first (all words minus last), then shorter
+      for (let len = words.length - 1; len >= 1; len--) {
+        const prefix = words.slice(0, len).join(' ');
+        // Check if any OTHER restaurant shares this prefix
+        const matches = restaurants.filter(other =>
+          other.restaurant_id !== r.restaurant_id &&
+          other.name.trim().startsWith(prefix)
+        );
+        if (matches.length > 0) {
+          bestBrand = prefix;
+          break;
+        }
+      }
+
+      if (!groups[bestBrand]) {
+        groups[bestBrand] = [];
+      }
+      groups[bestBrand].push(r);
+    });
+
+    return groups;
+  },
+
   renderRestaurants() {
     if (this.restaurants.length === 0) {
       this.els.contentArea.innerHTML = `
-        <div class="empty-state">
-          <h3>No restaurants found</h3>
-          <p>Click the button above to onboard your first restaurant.</p>
+        <div class="empty-state" style="text-align:center; padding: 4rem 2rem;">
+          <div style="font-size: 3rem; margin-bottom: 1rem;">🏢</div>
+          <h3 style="margin-bottom: 0.5rem;">No restaurants found</h3>
+          <p style="color: var(--color-gray-500);">Click the button above to onboard your first restaurant.</p>
         </div>
       `;
       return;
     }
 
-    let html = `
-      <table class="data-table">
-        <thead>
-          <tr>
-            <th>ID</th>
-            <th>Name</th>
-            <th>Slug</th>
-            <th>Primary Color</th>
-            <th>Status</th>
-          </tr>
-        </thead>
-        <tbody>
-    `;
+    const brandGroups = this.extractBrandGroups(this.restaurants);
+    const brandNames = Object.keys(brandGroups).sort();
 
-    this.restaurants.forEach(rest => {
+    // Color palette for brand icons
+    const palette = ['#1e1e2f','#2563eb','#7c3aed','#059669','#d97706','#dc2626','#0891b2','#be185d'];
+
+    let html = '';
+    brandNames.forEach((brand, idx) => {
+      const branches = brandGroups[brand];
+      const color = branches[0]?.primary_color || palette[idx % palette.length];
+      const initial = brand.charAt(0).toUpperCase();
+      const accordionId = `brand-${idx}`;
+      const branchLabel = branches.length === 1 ? '1 branch' : `${branches.length} branches`;
+
       html += `
-        <tr class="clickable-row" data-id="${rest.restaurant_id}">
-          <td>#${rest.restaurant_id}</td>
-          <td style="font-weight: 600;">${rest.name}</td>
-          <td><code>${rest.slug}</code></td>
-          <td>
-            <div style="display: flex; align-items: center; gap: 8px;">
-              <div style="width: 16px; height: 16px; border-radius: 4px; background-color: ${rest.primary_color || '#000'}; border: 1px solid #ccc;"></div>
-              ${rest.primary_color}
+        <div class="accordion-group">
+          <div class="accordion-header" onclick="SuperAdminUI.toggleAccordion('${accordionId}')">
+            <div class="accordion-header-left">
+              <div class="accordion-brand-icon" style="background: ${color};">${initial}</div>
+              <div>
+                <div class="accordion-brand-name">${brand}</div>
+                <div class="accordion-brand-count">${branchLabel}</div>
+              </div>
             </div>
-          </td>
-          <td>
-            <span class="status-badge ${rest.is_active ? 'active' : 'inactive'}">
-              ${rest.is_active ? 'Active' : 'Inactive'}
-            </span>
-          </td>
-        </tr>
+            <span class="accordion-chevron" id="chevron-${accordionId}">▼</span>
+          </div>
+          <div class="accordion-body" id="body-${accordionId}">
+            <div class="accordion-body-inner">
+              ${branches.map(r => `
+                <div class="branch-card" onclick="SuperAdminUI.handleViewDetails(${r.restaurant_id})">
+                  <div class="branch-info">
+                    <div class="branch-color-dot" style="background: ${r.primary_color || '#000'};"></div>
+                    <div>
+                      <div class="branch-name">${r.name}</div>
+                      <div class="branch-slug">${r.slug}</div>
+                    </div>
+                  </div>
+                  <div class="branch-actions">
+                    <span class="status-badge ${r.is_active ? 'active' : 'inactive'}">
+                      ${r.is_active ? 'Active' : 'Inactive'}
+                    </span>
+                    <button class="btn-delete" onclick="event.stopPropagation(); SuperAdminUI.deleteRestaurant(${r.restaurant_id}, '${r.name.replace(/'/g, "\\'")}')">🗑️ Delete</button>
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        </div>
       `;
     });
 
-    html += `</tbody></table>`;
     this.els.contentArea.innerHTML = html;
+  },
 
-    // Attach listeners
-    this.els.contentArea.querySelectorAll('.clickable-row').forEach(row => {
-      row.addEventListener('click', (e) => {
-        const id = e.currentTarget.dataset.id;
-        this.handleViewDetails(id);
+  toggleAccordion(id) {
+    const body = document.getElementById(`body-${id}`);
+    const chevron = document.getElementById(`chevron-${id}`);
+    if (!body) return;
+
+    body.classList.toggle('open');
+    if (chevron) chevron.classList.toggle('open');
+  },
+
+  async deleteRestaurant(restaurantId, name) {
+    // Show confirmation
+    const overlay = document.createElement('div');
+    overlay.className = 'confirm-overlay';
+    overlay.innerHTML = `
+      <div class="confirm-card">
+        <div style="font-size: 3rem; margin-bottom: 1rem;">⚠️</div>
+        <h3 style="margin-bottom: 0.5rem;">Delete Restaurant</h3>
+        <p style="color: var(--color-gray-600); margin-bottom: 1.5rem;">
+          Are you sure you want to delete <strong>${name}</strong>?<br>
+          <span style="font-size: 0.85rem; color: var(--color-gray-400);">This will remove all tables, menu items, orders, and staff associated with it. This action cannot be undone.</span>
+        </p>
+        <div style="display: flex; gap: 0.75rem; justify-content: center;">
+          <button class="btn btn-secondary" id="confirmCancel" style="padding: 10px 24px; border-radius: 10px;">Cancel</button>
+          <button class="btn" id="confirmDelete" style="padding: 10px 24px; border-radius: 10px; background: #ef4444; color: white; border: none; cursor: pointer; font-weight: 600;">Delete</button>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(overlay);
+
+    // Wait for user action
+    return new Promise((resolve) => {
+      overlay.querySelector('#confirmCancel').addEventListener('click', () => {
+        overlay.remove();
+        resolve(false);
+      });
+      overlay.querySelector('#confirmDelete').addEventListener('click', async () => {
+        overlay.remove();
+        this.showLoading();
+        try {
+          const token = sessionStorage.getItem('token') || sessionStorage.getItem('authToken');
+          const response = await fetch(`${window.API_URL}/api/superadmin/restaurants/${restaurantId}`, {
+            method: 'DELETE',
+            headers: { 'Authorization': `Bearer ${token}` }
+          });
+
+          this.hideLoading();
+
+          if (response.ok || response.status === 204) {
+            // Remove from local array
+            this.restaurants = this.restaurants.filter(r => r.restaurant_id !== restaurantId);
+            this.renderRestaurants();
+          } else {
+            const data = await response.json().catch(() => ({}));
+            alert('Failed to delete: ' + (data.message || 'Unknown error'));
+          }
+        } catch (err) {
+          this.hideLoading();
+          alert('Failed to delete: ' + err.message);
+        }
+        resolve(true);
       });
     });
   },
@@ -444,47 +557,85 @@ const SuperAdminUI = {
   renderUsers() {
     if (this.users.length === 0) {
       this.els.contentArea.innerHTML = `
-        <div class="empty-state">
-          <h3>No users found</h3>
-          <p>Click the button above to create a restaurant admin.</p>
+        <div class="empty-state" style="text-align:center; padding: 4rem 2rem;">
+          <div style="font-size: 3rem; margin-bottom: 1rem;">👥</div>
+          <h3 style="margin-bottom: 0.5rem;">No users found</h3>
+          <p style="color: var(--color-gray-500);">Click the button above to create a restaurant admin.</p>
         </div>
       `;
       return;
     }
 
-    let html = `
-      <table class="data-table">
-        <thead>
-          <tr>
-            <th>ID</th>
-            <th>Name</th>
-            <th>Email</th>
-            <th>Role</th>
-            <th>Restaurant</th>
-            <th>Status</th>
-          </tr>
-        </thead>
-        <tbody>
-    `;
-
+    // Group users by restaurant name
+    const groups = {};
     this.users.forEach(u => {
+      const groupName = u.restaurant ? u.restaurant.name : '🌐 Platform (System)';
+      if (!groups[groupName]) {
+        groups[groupName] = [];
+      }
+      groups[groupName].push(u);
+    });
+
+    // Sort: Platform last, then alphabetical
+    const groupNames = Object.keys(groups).sort((a, b) => {
+      if (a.startsWith('🌐')) return 1;
+      if (b.startsWith('🌐')) return -1;
+      return a.localeCompare(b);
+    });
+
+    const palette = ['#1e1e2f','#2563eb','#7c3aed','#059669','#d97706','#dc2626','#0891b2','#be185d'];
+    const roleColors = {
+      admin: '#2563eb',
+      super_admin: '#7c3aed',
+      kitchen: '#d97706',
+      cashier: '#059669'
+    };
+
+    let html = '';
+    groupNames.forEach((groupName, idx) => {
+      const users = groups[groupName];
+      const color = palette[idx % palette.length];
+      const initial = groupName.startsWith('🌐') ? '⚙' : groupName.charAt(0).toUpperCase();
+      const accordionId = `users-${idx}`;
+      const userLabel = users.length === 1 ? '1 member' : `${users.length} members`;
+
       html += `
-        <tr>
-          <td>#${u.user_id}</td>
-          <td style="font-weight: 600;">${u.full_name}</td>
-          <td>${u.email}</td>
-          <td><span style="padding: 2px 6px; background: #e2e8f0; border-radius: 4px; font-size: 0.8rem; text-transform: uppercase;">${u.role}</span></td>
-          <td>${u.restaurant ? u.restaurant.name : '<span style="color:var(--color-gray-400)">System (Omni)</span>'}</td>
-          <td>
-            <span class="status-badge ${u.is_active ? 'active' : 'inactive'}">
-              ${u.is_active ? 'Active' : 'Inactive'}
-            </span>
-          </td>
-        </tr>
+        <div class="accordion-group">
+          <div class="accordion-header" onclick="SuperAdminUI.toggleAccordion('${accordionId}')">
+            <div class="accordion-header-left">
+              <div class="accordion-brand-icon" style="background: ${color};">${initial}</div>
+              <div>
+                <div class="accordion-brand-name">${groupName}</div>
+                <div class="accordion-brand-count">${userLabel}</div>
+              </div>
+            </div>
+            <span class="accordion-chevron" id="chevron-${accordionId}">▼</span>
+          </div>
+          <div class="accordion-body" id="body-${accordionId}">
+            <div class="accordion-body-inner">
+              ${users.map(u => {
+                const avatarColor = roleColors[u.role] || '#1e1e2f';
+                const initials = u.full_name.split(' ').map(w => w[0]).join('').toUpperCase().slice(0, 2);
+                return `
+                  <div class="user-row">
+                    <div class="user-avatar" style="background: ${avatarColor};">${initials}</div>
+                    <div class="user-details">
+                      <div class="user-name">${u.full_name}</div>
+                      <div class="user-email">${u.email}</div>
+                    </div>
+                    <span class="role-pill">${u.role}</span>
+                    <span class="status-badge ${u.is_active ? 'active' : 'inactive'}" style="margin-left: 8px;">
+                      ${u.is_active ? 'Active' : 'Inactive'}
+                    </span>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
+        </div>
       `;
     });
 
-    html += `</tbody></table>`;
     this.els.contentArea.innerHTML = html;
   },
 
