@@ -1,0 +1,198 @@
+@import "tailwindcss" source(none);
+@source "../src";
+@import "tw-animate-css";
+
+@custom-variant dark (&:is(.dark *));
+
+/*
+ * ScannDine design system.
+ * Brand slots (--brand-*) are the ONLY values that change per restaurant;
+ * switch them with [data-brand]. Everything else is fixed platform tokens.
+ */
+
+@theme inline {
+  --font-sans: "Plus Jakarta Sans", "Inter", ui-sans-serif, system-ui, sans-serif;
+
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 24px;
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  /* brand */
+  --color-brand: var(--brand-primary);
+  --color-brand-hover: var(--brand-primary-hover);
+  --color-brand-soft: var(--brand-primary-soft);
+  --color-on-brand: var(--brand-on-primary);
+  --color-brand-accent: var(--brand-accent);
+
+  /* neutrals */
+  --color-app: var(--bg-app);
+  --color-surface: var(--surface-card);
+  --color-surface-muted: var(--surface-muted);
+  --color-line: var(--border-default);
+  --color-line-strong: var(--border-strong);
+  --color-ink: var(--text-primary);
+  --color-ink-2: var(--text-secondary);
+  --color-ink-3: var(--text-tertiary);
+  --color-gray-50: #f9fafb;
+  --color-gray-100: #f3f4f6;
+  --color-gray-200: #e5e7eb;
+  --color-gray-300: #d1d5db;
+  --color-gray-400: #9ca3af;
+  --color-gray-500: #6b7280;
+  --color-gray-600: #4b5563;
+  --color-gray-700: #374151;
+  --color-gray-800: #1f2937;
+  --color-gray-900: #111827;
+
+  /* semantic */
+  --color-success: #16a34a;
+  --color-success-soft: #dcfce7;
+  --color-warning: #d97706;
+  --color-warning-soft: #fef3c7;
+  --color-danger: #dc2626;
+  --color-danger-soft: #fee2e2;
+  --color-info: #2563eb;
+  --color-info-soft: #dbeafe;
+  --color-scrim: rgb(17 24 39 / 0.48);
+
+  --shadow-e1: 0 1px 2px rgba(17, 24, 39, 0.06), 0 1px 3px rgba(17, 24, 39, 0.08);
+  --shadow-e2: 0 -4px 16px rgba(17, 24, 39, 0.08), 0 4px 16px rgba(17, 24, 39, 0.08);
+  --shadow-e3: 0 -8px 32px rgba(17, 24, 39, 0.16);
+}
+
+:root,
+[data-brand="lil-kitchen"],
+[data-brand="a"] {
+  --brand-primary: #ee7d00;
+  --brand-primary-hover: #d66e00;
+  --brand-primary-soft: rgb(238 125 0 / 0.12);
+  --brand-on-primary: #ffffff;
+  --brand-accent: #9a4222;
+}
+
+[data-brand="b"] {
+  --brand-primary: #c2410c;
+  --brand-primary-hover: #a8380a;
+  --brand-primary-soft: rgb(194 65 12 / 0.1);
+  --brand-on-primary: #ffffff;
+  --brand-accent: #f59e0b;
+}
+
+:root {
+  --bg-app: #f8f9fa;
+  --surface-card: #ffffff;
+  --surface-muted: #f1f3f5;
+  --border-default: #e5e7eb;
+  --border-strong: #d1d5db;
+  --text-primary: #111827;
+  --text-secondary: #4b5563;
+  --text-tertiary: #9ca3af;
+
+  --background: var(--bg-app);
+  --foreground: var(--text-primary);
+  --card: var(--surface-card);
+  --card-foreground: var(--text-primary);
+  --popover: var(--surface-card);
+  --popover-foreground: var(--text-primary);
+  --primary: var(--brand-primary);
+  --primary-foreground: var(--brand-on-primary);
+  --secondary: var(--surface-muted);
+  --secondary-foreground: var(--text-primary);
+  --muted: var(--surface-muted);
+  --muted-foreground: var(--text-secondary);
+  --accent: var(--brand-primary-soft);
+  --accent-foreground: var(--brand-primary);
+  --destructive: #dc2626;
+  --destructive-foreground: #ffffff;
+  --border: var(--border-default);
+  --input: var(--border-default);
+  --ring: var(--brand-primary);
+}
+
+@layer base {
+  * {
+    border-color: var(--color-border);
+  }
+  html,
+  body {
+    font-family: var(--font-sans);
+    background-color: var(--color-gray-200);
+    color: var(--color-foreground);
+    -webkit-font-smoothing: antialiased;
+  }
+}
+
+/* Typography scale */
+@utility t-display {
+  font-size: 28px; line-height: 36px; font-weight: 700; letter-spacing: -0.01em;
+}
+@utility t-h-l {
+  font-size: 22px; line-height: 28px; font-weight: 700; letter-spacing: -0.01em;
+}
+@utility t-h-m {
+  font-size: 18px; line-height: 24px; font-weight: 600;
+}
+@utility t-body-l {
+  font-size: 16px; line-height: 24px; font-weight: 500;
+}
+@utility t-body-m {
+  font-size: 14px; line-height: 20px; font-weight: 400;
+}
+@utility t-caption {
+  font-size: 12px; line-height: 16px; font-weight: 500;
+}
+@utility t-overline {
+  font-size: 11px; line-height: 16px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase;
+}
+@utility tabular {
+  font-variant-numeric: tabular-nums;
+}
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar { display: none; }
+}
+@utility dashed-line {
+  background-image: linear-gradient(to right, var(--border-strong) 50%, transparent 0);
+  background-size: 8px 1px;
+  background-repeat: repeat-x;
+  height: 1px;
+}
+@utility perforated {
+  -webkit-mask: radial-gradient(circle 6px at 6px 0, transparent 98%, #000) 0 0 / 12px 100% repeat-x;
+}
+
+@keyframes pulse-ring {
+  0% { transform: scale(0.6); opacity: 0.7; }
+  100% { transform: scale(2.2); opacity: 0; }
+}
+@utility animate-pulse-ring {
+  animation: pulse-ring 1.8s cubic-bezier(0.2, 0.6, 0.3, 1) infinite;
+}
+@keyframes sheet-up {
+  from { transform: translateY(100%); }
+  to { transform: translateY(0); }
+}
+@utility animate-sheet {
+  animation: sheet-up 280ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}

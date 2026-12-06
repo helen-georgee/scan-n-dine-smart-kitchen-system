@@ -11,6 +11,7 @@ import orderRoutes from "./order.routes.js";
 // import cashierRoutes from "./cashier.routes.js";
 // import kitchenRoutes from "./kitchen.routes.js";
 import superadminRoutes from "./superadmin.routes.js";
+import staffRoutes from "./staff.routes.js";
 
 const router = express.Router();
 
@@ -58,5 +59,8 @@ router.use("/orders", orderRoutes);
 
 // Superadmin routes - /api/superadmin/*
 router.use("/superadmin", superadminRoutes);
+
+// Staff routes - /api/staff/*
+router.use("/staff", staffRoutes);
 
 export default router;

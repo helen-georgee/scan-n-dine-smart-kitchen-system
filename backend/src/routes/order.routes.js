@@ -11,7 +11,8 @@ import {
   getAllOrders,
   updateOrderStatus,
   completeOrder,
-  requestCashPayment
+  requestCashPayment,
+  deleteOrderHistory
 } from '../controllers/order.controller.js';
 import { protect, restrictTo } from '../middleware/auth.js';
 
@@ -108,5 +109,16 @@ router.patch(
 );
 
 router.patch('/:orderId/complete', completeOrder);
+
+
+/**
+ * DELETE /api/orders/:orderId
+ * Delete a completed order from history (admin only)
+ */
+router.delete(
+  '/:orderId',
+  restrictTo('admin', 'super_admin'),
+  deleteOrderHistory
+);
 
 export default router;

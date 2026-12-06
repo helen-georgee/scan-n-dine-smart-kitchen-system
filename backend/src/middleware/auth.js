@@ -7,11 +7,46 @@ import { AppError, ErrorTypes, catchAsync } from './errorHandler.js';
  * Verify JWT token and attach user to request
  * Usage: router.get('/protected', verifyToken, controller)
  */
+
+// Helper to authenticate staff token (Kitchen, Cashier, Admin screens)
+async function authenticateStaffToken(staffToken) {
+  if (!staffToken) return null;
+  const result = await query(
+    'SELECT restaurant_id, name, slug, logo_url, primary_color, secondary_color, kitchen_token, cashier_token, admin_token, is_active FROM restaurants WHERE (kitchen_token = $1 OR cashier_token = $1 OR admin_token = $1) AND is_active = true LIMIT 1',
+    [staffToken]
+  );
+  if (result.rows.length === 0) return null;
+  const r = result.rows[0];
+  let role = 'kitchen';
+  if (staffToken === r.admin_token) role = 'admin';
+  else if (staffToken === r.cashier_token) role = 'cashier';
+  else if (staffToken === r.kitchen_token) role = 'kitchen';
+
+  return {
+    userId: 0,
+    user_id: 0,
+    fullName: `${r.name} Staff (${role})`,
+    full_name: `${r.name} Staff (${role})`,
+    restaurantId: r.restaurant_id,
+    restaurant_id: r.restaurant_id,
+    restaurantName: r.name,
+    role: role,
+    isStaff: true
+  };
+}
+
 export const verifyToken = async (req, res, next) => {
   try {
     // 1. Get token from header
     let token;
     const bypassToken = req.headers['x-bypass-token'];
+
+    // Staff Token Support (Kitchen, Cashier, Admin screens)
+    const staffUser = await authenticateStaffToken(req.headers['x-staff-token']);
+    if (staffUser) {
+      req.user = staffUser;
+      return next();
+    }
 
     // DEV BYPASS: Allow testing without JWT if secret header is present
     if (process.env.NODE_ENV === 'development' && bypassToken === 'scanndine-test-bypass') {
@@ -111,6 +146,13 @@ export const protect = catchAsync(async (req, res, next) => {
       full_name: 'Test Auditor',
       role: 'super_admin'
     };
+    return next();
+  }
+
+  // Staff Token Support (Kitchen, Cashier, Admin screens)
+  const staffUserProtect = await authenticateStaffToken(req.headers['x-staff-token']);
+  if (staffUserProtect) {
+    req.user = staffUserProtect;
     return next();
   }
 

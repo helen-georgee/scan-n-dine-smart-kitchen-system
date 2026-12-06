@@ -39,22 +39,27 @@ async function cleanupOnRestart() {
   try {
     console.log('🧹 Cleaning up incomplete orders from previous session...');
     
-    // Delete all pending/confirmed orders (not paid)
+    // 1. Any order that was paid gets finalized as completed so it stays in history
+    await query(`
+      UPDATE orders 
+      SET status = 'completed', completed_at = COALESCE(completed_at, NOW()) 
+      WHERE payment_status = 'completed' AND status != 'completed'
+    `);
+
+    // 2. Delete all unpaid / incomplete orders (and CASCADE removes their guests & items)
     const result = await query(`
       DELETE FROM orders 
-      WHERE status IN ('pending', 'confirmed', 'preparing', 'ready', 'served')
-      AND payment_status != 'completed'
+      WHERE status != 'completed'
       RETURNING order_id
     `);
     
-    // Reset all tables to available
+    // 3. Reset all tables to available
     await query(`
       UPDATE tables 
-      SET status = 'available' 
-      WHERE status = 'occupied'
+      SET status = 'available'
     `);
     
-    console.log(`✅ Cleaned up ${result.rows.length} incomplete orders`);
+    console.log(`✅ Cleaned up ${result.rows.length} incomplete orders (completed history preserved)`);
     console.log('✅ All tables reset to available');
   } catch (error) {
     console.error('❌ Error during cleanup:', error.message);
@@ -86,7 +91,7 @@ const startServer = async () => {
       console.log('='.repeat(50) + '\n');
     });
 
-    await cleanupOnRestart();
+    await cleanupOnRestart(); // Cleans incomplete/unpaid orders on boot; keeps completed history intact
 
   } catch (error) {
     console.error('❌ Failed to start server:', error);

@@ -1,5 +1,6 @@
 // src/app.js
 import express from "express";
+import cors from "cors";
 import dotenv from "dotenv";
 import path from "path";
 import { fileURLToPath } from "url";
@@ -14,6 +15,12 @@ import routes from "./routes/index.js";
 dotenv.config();
 
 const app = express();
+
+// Enable CORS for frontend
+app.use(cors({
+  origin: true,
+  credentials: true
+}));
 
 // Get __dirname equivalent in ES modules
 const __filename = fileURLToPath(import.meta.url);
@@ -128,9 +135,22 @@ app.get('/r/:slug/table/:qrToken', (req, res) => {
 app.get('/:qrToken', (req, res, next) => {
   const token = req.params.qrToken;
   console.log(`🔍 Short URL request: ${token}`);
-  
-  // Regex to match our standard token format: slug-T[number]-random
-  // Example: mcdonalds-T1-abc123yz
+  if (token) {
+    const frontendUrl = (process.env.FRONTEND_URL || 'http://localhost:8080').replace(/\/$/, '');
+    if (token.startsWith('table-')) {
+      return res.redirect(`${frontendUrl}/${token}`);
+    }
+    if (token.startsWith('kitchen-')) {
+      return res.redirect(`${frontendUrl}/kitchen?token=${token}`);
+    }
+    if (token.startsWith('cashier-')) {
+      return res.redirect(`${frontendUrl}/cashier?token=${token}`);
+    }
+    if (token.startsWith('admin-')) {
+      return res.redirect(`${frontendUrl}/admin?token=${token}`);
+    }
+  }
+
   const tokenRegex = /^([a-z0-9-]+)-T\d+-[a-z0-9]+$/i;
   const match = token.match(tokenRegex);
   console.log(`🎯 Regex match: ${!!match}`);

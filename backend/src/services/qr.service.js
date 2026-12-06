@@ -55,7 +55,8 @@ class QRService {
 
       // Generate the URL that will be encoded in QR
       // Format: https://yourdomain.com/r/{slug}/table/{qrToken}
-      const qrUrl = `${baseUrl}/r/${table.restaurant.slug}/table/${qrToken}`;
+      const cleanBase = (baseUrl || 'https://app.scanndine.com').replace(/\/$/, '');
+      const qrUrl = `${cleanBase}/${qrToken}`;
 
       return {
         success: true,
@@ -207,22 +208,11 @@ class QRService {
     const date = new Date();
     const dateStr = date.toISOString().slice(0, 10).replace(/-/g, '');
     
-    // Get count of orders today for this restaurant
-    const startOfDay = new Date(date.setHours(0, 0, 0, 0));
-    const endOfDay = new Date(date.setHours(23, 59, 59, 999));
-    
-    const todayOrderCount = await Order.count({
-      where: {
-        restaurant_id: restaurantId,
-        created_at: {
-          $gte: startOfDay,
-          $lte: endOfDay
-        }
-      }
-    });
-
-    const sequence = (todayOrderCount + 1).toString().padStart(3, '0');
-    return `ORD-${dateStr}-${restaurantId}-${sequence}`;
+    // Generate unique order number with timestamp/random salt to prevent duplicate key collision
+    const randomSalt = Math.floor(1000 + Math.random() * 9000);
+    const count = await Order.count({ where: { restaurant_id: restaurantId } });
+    const sequence = (count + 1).toString().padStart(3, '0');
+    return `ORD-${dateStr}-${restaurantId}-${sequence}-${randomSalt}`;
   }
 
   /**
@@ -258,6 +248,24 @@ class QRService {
       }
 
       // Generate unique session token if not updating
+      // Check if a guest with this name already exists for this order
+      if (guestName) {
+        const existingByName = await OrderGuest.findOne({
+          where: { order_id: orderId, guest_name: guestName }
+        });
+        if (existingByName) {
+          if (deviceInfo) {
+            await existingByName.update({ device_info: deviceInfo });
+          }
+          return {
+            success: true,
+            guestId: existingByName.guest_id,
+            guestName: existingByName.guest_name,
+            sessionToken: existingByName.session_token
+          };
+        }
+      }
+
       const newSessionToken = crypto.randomBytes(32).toString('hex');
 
       // If no guest name provided, generate one

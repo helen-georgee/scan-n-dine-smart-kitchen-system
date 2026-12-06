@@ -78,6 +78,18 @@ export default (sequelize) => {
         max: 100
       }
     },
+    kitchen_token: {
+      type: DataTypes.STRING(100),
+      allowNull: true
+    },
+    cashier_token: {
+      type: DataTypes.STRING(100),
+      allowNull: true
+    },
+    admin_token: {
+      type: DataTypes.STRING(100),
+      allowNull: true
+    },
     is_active: {
       type: DataTypes.BOOLEAN,
       defaultValue: true

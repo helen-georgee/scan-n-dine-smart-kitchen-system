@@ -98,6 +98,11 @@ export const getOrderBySession = catchAsync(async (req, res, next) => {
     return next(ErrorTypes.NotFound('Order'));
   }
 
+  // Prevent modifying an order that has already been completed or paid
+  if (order.status === 'completed' || order.payment_status === 'completed') {
+    return next(ErrorTypes.BadRequest('Cannot change status of an already completed order'));
+  }
+
   console.log('[getOrderBySession] Order found:', order.order_id);
   console.log('[getOrderBySession] Order status:', order.status);
   console.log('[getOrderBySession] Total items count:', order.items?.length);
@@ -470,6 +475,12 @@ export const submitOrder = catchAsync(async (req, res, next) => {
 
     // Notify kitchen about NEW order
     const io = req.app.get('io');
+    io.to(`restaurant-${order.restaurant_id}-cashier`).emit('new-order', {
+      orderId,
+      orderNumber: order.order_number,
+      tableNumber: order.table?.table_number,
+      itemCount: itemIds.length
+    });
     io.to(`restaurant-${order.restaurant_id}-kitchen`).emit('new-order', {
       orderId,
       orderNumber: order.order_number,
@@ -548,14 +559,15 @@ export const getAllOrders = catchAsync(async (req, res, next) => {
   }
 
   if (date) {
+    const { Op } = await import('sequelize');
     const startDate = new Date(date);
     startDate.setHours(0, 0, 0, 0);
     const endDate = new Date(date);
     endDate.setHours(23, 59, 59, 999);
 
     whereClause.created_at = {
-      $gte: startDate,
-      $lte: endDate
+      [Op.gte]: startDate,
+      [Op.lte]: endDate
     };
   }
 
@@ -566,6 +578,11 @@ export const getAllOrders = catchAsync(async (req, res, next) => {
         model: Table,
         as: 'table',
         attributes: ['table_id', 'table_number', 'location']
+      },
+      {
+        model: OrderGuest,
+        as: 'guests',
+        attributes: ['guest_name', 'joined_at']
       },
       {
         model: OrderItem,
@@ -643,6 +660,7 @@ export const updateOrderStatus = catchAsync(async (req, res, next) => {
   });
 
   // Notify kitchen/cashier
+  io.to(`restaurant-${restaurant_id}-cashier`).emit('order-updated', { orderId, status });
   io.to(`restaurant-${restaurant_id}-kitchen`).emit('order-updated', {
     orderId,
     status
@@ -725,7 +743,8 @@ export const completeOrder = catchAsync(async (req, res, next) => {
   console.log('[completeOrder] Current order status:', order.status);
 
   // Verify order is ready for completion (must be served first)
-  if (order.status !== 'served') {
+  const completableStatuses = ['confirmed', 'preparing', 'ready', 'served'];
+  if (!completableStatuses.includes(order.status)) {
     return next(ErrorTypes.BadRequest(`Order must be served before completion. Current status: ${order.status}`));
   }
 
@@ -748,6 +767,8 @@ export const completeOrder = catchAsync(async (req, res, next) => {
 
   // Emit socket event to all guests at table
   const io = req.app.get('io');
+  io.to(`restaurant-${order.restaurant_id}-cashier`).emit('order-completed', { orderId });
+  io.to(`restaurant-${order.restaurant_id}-kitchen`).emit('order-completed', { orderId });
   io.to(`order-${orderId}`).emit('order-completed', {
     orderId,
     message: 'Thank you! Your session has ended.'
@@ -788,8 +809,9 @@ export const requestCashPayment = catchAsync(async (req, res, next) => {
     return next(ErrorTypes.NotFound('Order'));
   }
 
-  if (order.status !== 'served') {
-    return next(ErrorTypes.BadRequest(`Order must be served before payment. Current status: ${order.status}`));
+  const billableStatuses = ['confirmed', 'preparing', 'ready', 'served'];
+  if (!billableStatuses.includes(order.status)) {
+    return next(ErrorTypes.BadRequest(`Order cannot be paid in current status: ${order.status}`));
   }
 
   // Update payment status to processing for cash
@@ -818,4 +840,41 @@ export const requestCashPayment = catchAsync(async (req, res, next) => {
     status: 'success',
     message: 'Cash payment requested'
   });
-});
+});
+
+export const deleteOrderHistory = catchAsync(async (req, res, next) => {
+  const { orderId } = req.params;
+
+  // Only admin can delete history
+  if (!req.user || !['admin', 'super_admin'].includes(req.user.role)) {
+    return next(new AppError('Only admins can delete order history', 403));
+  }
+
+  const order = await Order.findByPk(orderId);
+  if (!order) {
+    return next(ErrorTypes.NotFound('Order'));
+  }
+
+  // Verify this order belongs to the admin's restaurant
+  if (order.restaurant_id !== req.user.restaurant_id) {
+    return next(ErrorTypes.Forbidden('Access denied'));
+  }
+
+  // Only allow deleting completed orders
+  if (order.status !== 'completed') {
+    return next(new AppError('Only completed orders can be deleted from history', 400));
+  }
+
+  await order.destroy();
+
+  // Notify all staff that history entry was deleted
+  const io = req.app.get('io');
+  io.to(`restaurant-${order.restaurant_id}-kitchen`).emit('history-deleted', { orderId: parseInt(orderId) });
+  io.to(`restaurant-${order.restaurant_id}-cashier`).emit('history-deleted', { orderId: parseInt(orderId) });
+  io.to(`restaurant-${order.restaurant_id}-admin`).emit('history-deleted', { orderId: parseInt(orderId) });
+
+  res.status(200).json({
+    status: 'success',
+    message: 'Order history entry deleted'
+  });
+});
