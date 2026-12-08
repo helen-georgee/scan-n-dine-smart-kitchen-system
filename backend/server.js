@@ -38,6 +38,13 @@ const testDatabaseConnection = async () => {
 async function cleanupOnRestart() {
   try {
     console.log('🧹 Cleaning up incomplete orders from previous session...');
+
+    // Ensure clear_reason / cleared_by columns exist
+    await query(`
+      ALTER TABLE orders
+      ADD COLUMN IF NOT EXISTS clear_reason VARCHAR(100),
+      ADD COLUMN IF NOT EXISTS cleared_by VARCHAR(100)
+    `);
     
     // 1. Any order that was paid gets finalized as completed so it stays in history
     await query(`
@@ -46,10 +53,10 @@ async function cleanupOnRestart() {
       WHERE payment_status = 'completed' AND status != 'completed'
     `);
 
-    // 2. Delete all unpaid / incomplete orders (and CASCADE removes their guests & items)
+    // 2. Delete only unpaid / unfinalized active orders (preserve completed & cancelled audit history)
     const result = await query(`
       DELETE FROM orders 
-      WHERE status != 'completed'
+      WHERE status NOT IN ('completed', 'cancelled')
       RETURNING order_id
     `);
     
@@ -59,7 +66,7 @@ async function cleanupOnRestart() {
       SET status = 'available'
     `);
     
-    console.log(`✅ Cleaned up ${result.rows.length} incomplete orders (completed history preserved)`);
+    console.log(`✅ Cleaned up ${result.rows.length} incomplete orders (completed/cancelled history preserved)`);
     console.log('✅ All tables reset to available');
   } catch (error) {
     console.error('❌ Error during cleanup:', error.message);

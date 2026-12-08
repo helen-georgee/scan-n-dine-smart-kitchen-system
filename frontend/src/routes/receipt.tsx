@@ -2,6 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { Check, Download, Mail, Star } from "lucide-react";
 import { Button, Card, Chip, Divider, Logo, PriceRow, StickyActionBar, buttonVariants } from "@/components/ds";
+import { TableSessionGuard } from "@/components/TableSessionGuard";
 import { useOrder } from "@/components/screens";
 import { BRANDS, SERVICE, TAX, itemById, money, sum, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
@@ -15,7 +16,11 @@ export const Route = createFileRoute("/receipt")({
       { property: "og:description", content: "Your digital receipt and a quick note on how everything was." },
     ],
   }),
-  component: Receipt,
+  component: () => (
+    <TableSessionGuard>
+      <Receipt />
+    </TableSessionGuard>
+  ),
 });
 
 const TIPS = [["10%", 0.1], ["15%", 0.15], ["20%", 0.2], ["No tip", 0]] as const;

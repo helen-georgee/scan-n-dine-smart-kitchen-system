@@ -2,6 +2,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { Apple, Banknote, ChevronDown, CreditCard, Users, User, UserPlus, Check, ArrowRight } from "lucide-react";
 import { AppBar, Avatar, Badge, Button, Card, Chip, Divider, OptionTile, PriceRow, StickyActionBar } from "@/components/ds";
+import { TableSessionGuard } from "@/components/TableSessionGuard";
 import { useOrder } from "@/components/screens";
 import { SERVICE, TAX, itemById, money, sum, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
@@ -16,7 +17,11 @@ export const Route = createFileRoute("/bill")({
       { property: "og:description", content: "Review the bill, split it between guests and pay from your phone." },
     ],
   }),
-  component: Bill,
+  component: () => (
+    <TableSessionGuard>
+      <Bill />
+    </TableSessionGuard>
+  ),
 });
 
 type TipOption = "none" | "10" | "20" | "40" | "custom";

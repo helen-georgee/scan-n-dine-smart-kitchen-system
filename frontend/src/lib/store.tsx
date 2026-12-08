@@ -1,7 +1,8 @@
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { getSocket } from "@/lib/socket";
 import {
+  validateTableQR,
   scanAndJoin,
   getOrderSession,
   addItemToOrder,
@@ -99,12 +100,25 @@ export type Stage = 0 | 1 | 2 | 3;
 export const TAX = 0.14;
 export const SERVICE = 0.12;
 
+type RestaurantInfo = {
+  restaurantId: number;
+  name: string;
+  slug: string;
+  logoUrl?: string;
+  primaryColor?: string;
+  secondaryColor?: string;
+};
+
 type Ctx = {
   brand: Brand;
   setBrand: (b: Brand) => void;
   table: string;
   setTable: (t: string) => void;
   token: string;
+  tableValid: boolean | null;
+  tableError: string | null;
+  restaurantInfo: RestaurantInfo | null;
+  switchTableToken: (newToken: string) => void;
   guest: string;
   setGuest: (g: string) => void;
   others: string[];
@@ -128,17 +142,29 @@ type Ctx = {
 
 const StoreCtx = createContext<Ctx | null>(null);
 
+const STAFF_PATHS = ["/cashier", "/kitchen", "/admin", "/system"];
+
 function parseInitialParams() {
   if (typeof window === "undefined") {
-    return { table: "1", token: "table-lil-kitchen-1-c8d7" };
+    return { table: "", token: "" };
   }
   const params = new URLSearchParams(window.location.search);
-  const token = params.get("token") || sessionStorage.getItem("scanndine_current_token") || "table-lil-kitchen-1-c8d7";
-  
-  let table = params.get("table") || "1";
+  const pathSegment = window.location.pathname.replace(/^\//, "").split("/")[0];
+  const isStaffOrAppRoute =
+    !pathSegment ||
+    ["menu", "cart", "bill", "status", "receipt", "cashier", "kitchen", "admin", "system"].includes(pathSegment);
+
+  const pathToken = !isStaffOrAppRoute && !STAFF_PATHS.includes(window.location.pathname) ? pathSegment : "";
+  const token =
+    params.get("token") ||
+    pathToken ||
+    sessionStorage.getItem("scanndine_current_token") ||
+    "";
+
+  let table = "";
   if (token) {
     const match = token.match(/table-[a-z0-9-]+-(\d+)-/i);
-    if (match) table = match[1];
+    if (match?.[1]) table = match[1];
   }
   return { table, token };
 }
@@ -147,18 +173,22 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [brand, setBrand] = useState<Brand>("a");
   const initial = useMemo(parseInitialParams, []);
   const [table, setTable] = useState<string>(initial.table);
-  const [token] = useState<string>(initial.token);
+  const [token, setToken] = useState<string>(initial.token);
+  const [tableValid, setTableValid] = useState<boolean | null>(initial.token ? null : false);
+  const [tableError, setTableError] = useState<string | null>(null);
+  const [restaurantInfo, setRestaurantInfo] = useState<RestaurantInfo | null>(null);
   const [menu, setMenu] = useState<MenuItem[]>(() => liveMenuCache);
 
-  const extractSlug = () => {
+  const extractSlug = useCallback(() => {
+    if (restaurantInfo?.slug) return restaurantInfo.slug;
     if (token) {
       const match = token.match(/table-([a-z0-9-]+)-\d+/i);
       if (match) return match[1];
     }
     return "lil-kitchen";
-  };
+  }, [restaurantInfo?.slug, token]);
 
-  const loadLiveMenu = async () => {
+  const loadLiveMenu = useCallback(async () => {
     try {
       const slug = extractSlug();
       const items = await fetchRestaurantMenu(slug);
@@ -186,7 +216,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     } catch (err) {
       console.warn("Could not load dynamic menu from backend:", err);
     }
-  };
+  }, [extractSlug]);
 
   useEffect(() => {
     loadLiveMenu();
@@ -197,24 +227,24 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return () => {
       socket.off("menu-updated", loadLiveMenu);
     };
-  }, [token]);
+  }, [loadLiveMenu]);
 
   const [guest, setGuestRaw] = useState<string>(() => {
-    if (typeof window !== "undefined") {
+    if (typeof window !== "undefined" && initial.token) {
       return sessionStorage.getItem(`scanndine_guest_${initial.token}`) || "";
     }
     return "";
   });
 
   const [sessionToken, setSessionToken] = useState<string | null>(() => {
-    if (typeof window !== "undefined") {
+    if (typeof window !== "undefined" && initial.token) {
       return sessionStorage.getItem(`scanndine_session_${initial.token}`);
     }
     return null;
   });
 
   const [orderId, setOrderId] = useState<number | null>(() => {
-    if (typeof window !== "undefined") {
+    if (typeof window !== "undefined" && initial.token) {
       const v = sessionStorage.getItem(`scanndine_order_${initial.token}`);
       return v ? parseInt(v, 10) : null;
     }
@@ -228,6 +258,103 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [payMethod, setPayMethod] = useState("cash");
   const [billRequested, setBillRequested] = useState(false);
 
+  const clearSessionState = useCallback((tok: string) => {
+    setCart([]);
+    setOrdered([]);
+    setOthers([]);
+    setGuestRaw("");
+    setOrderId(null);
+    setSessionToken(null);
+    setStage(0);
+    setBillRequested(false);
+    if (typeof window !== "undefined" && tok) {
+      sessionStorage.removeItem(`scanndine_session_${tok}`);
+      sessionStorage.removeItem(`scanndine_guest_${tok}`);
+      sessionStorage.removeItem(`scanndine_order_${tok}`);
+      if (sessionStorage.getItem("scanndine_current_token") === tok) {
+        sessionStorage.removeItem("scanndine_current_token");
+      }
+    }
+  }, []);
+
+  const switchTableToken = useCallback(
+    (newToken: string) => {
+      const trimmed = (newToken || "").trim();
+      if (!trimmed) return;
+      if (trimmed === token && tableValid !== false) return;
+
+      if (typeof window !== "undefined") {
+        sessionStorage.setItem("scanndine_current_token", trimmed);
+      }
+
+      setToken(trimmed);
+      setTableValid(null);
+      setTableError(null);
+
+      const match = trimmed.match(/table-[a-z0-9-]+-(\d+)-/i);
+      setTable(match?.[1] || "");
+
+      if (typeof window !== "undefined") {
+        const savedGuest = sessionStorage.getItem(`scanndine_guest_${trimmed}`) || "";
+        const savedSession = sessionStorage.getItem(`scanndine_session_${trimmed}`);
+        const savedOrder = sessionStorage.getItem(`scanndine_order_${trimmed}`);
+        setGuestRaw(savedGuest);
+        setSessionToken(savedSession);
+        setOrderId(savedOrder ? parseInt(savedOrder, 10) : null);
+      } else {
+        setGuestRaw("");
+        setSessionToken(null);
+        setOrderId(null);
+      }
+      setCart([]);
+      setOrdered([]);
+      setOthers([]);
+      setStage(0);
+      setBillRequested(false);
+    },
+    [token, tableValid]
+  );
+
+  // Validate table QR token against backend database
+  useEffect(() => {
+    if (!token) {
+      setTableValid(false);
+      setTableError(null);
+      setTable("");
+      return;
+    }
+
+    let cancelled = false;
+    setTableValid(null);
+    setTableError(null);
+
+    validateTableQR(token)
+      .then((tbl) => {
+        if (cancelled) return;
+        setTable(String(tbl.table_number));
+        setTableValid(true);
+        setTableError(null);
+        setRestaurantInfo({
+          restaurantId: tbl.restaurant_id,
+          name: tbl.restaurant_name,
+          slug: tbl.restaurant_slug,
+          logoUrl: tbl.logoUrl || tbl.logourl,
+          primaryColor: tbl.primaryColor || tbl.primarycolor,
+          secondaryColor: tbl.secondaryColor || tbl.secondarycolor,
+        });
+      })
+      .catch((err: any) => {
+        if (cancelled) return;
+        setTableValid(false);
+        setTableError(err.message || "Invalid QR code or table not found");
+        clearSessionState(token);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [token, clearSessionState]);
+
   // Sync state with backend on mount if session exists
   useEffect(() => {
     if (!sessionToken || !token) return;
@@ -240,20 +367,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         if (!data?.order) return;
         const o = data.order;
 
-        // If order was already completed/paid, wipe old session so table is fresh
-        if (o.status === 'completed' || o.payment_status === 'completed') {
-          setCart([]);
-          setOrdered([]);
-          setOthers([]);
-          setGuestRaw("");
-          setOrderId(null);
-          setSessionToken(null);
-          setStage(0);
-          setBillRequested(false);
-          sessionStorage.removeItem(`scanndine_session_${token}`);
-          sessionStorage.removeItem(`scanndine_guest_${token}`);
-          sessionStorage.removeItem(`scanndine_order_${token}`);
-          sessionStorage.removeItem("scanndine_current_token");
+        // If order was already completed/cancelled/paid, wipe old session so table is fresh
+        if (o.status === "completed" || o.status === "cancelled" || o.payment_status === "completed") {
+          clearSessionState(token);
           return;
         }
         if (o.order_id) setOrderId(o.order_id);
@@ -305,8 +421,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       })
       .catch((err) => {
         console.warn("Could not reload session:", err);
+        clearSessionState(token);
       });
-  }, [sessionToken, token]);
+  }, [sessionToken, token, clearSessionState]);
 
   // Connect and bind Socket.io events
   useEffect(() => {
@@ -399,20 +516,41 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       toast.info(data.message || "A guest requested the bill! The server is on their way.");
     };
 
-    const handleOrderCompleted = () => {
-      toast.success("Order complete. Thank you for dining with us!");
-      setCart([]);
-      setOrdered([]);
-      setOthers([]);
-      setGuestRaw("");
-      setOrderId(null);
-      setSessionToken(null);
-      setStage(0);
-      setBillRequested(false);
-      sessionStorage.removeItem(`scanndine_session_${token}`);
-      sessionStorage.removeItem(`scanndine_guest_${token}`);
-      sessionStorage.removeItem(`scanndine_order_${token}`);
-      sessionStorage.removeItem("scanndine_current_token");
+    const handleOrderCompleted = (data: { reason?: string; message?: string }) => {
+      if (data?.reason && data.reason !== "paid_cash" && data.reason !== "paid_external") {
+        toast.info(data.message || "This table session was closed by staff.");
+      } else {
+        toast.success("Order complete. Thank you for dining with us!");
+      }
+      clearSessionState(token);
+    };
+
+    const handleTableTransferred = (data: {
+      newTableNumber: string;
+      newQrCode?: string;
+      sessionClosed?: boolean;
+    }) => {
+      if (data.sessionClosed) {
+        toast.info(`Your items were transferred to Table ${data.newTableNumber}. Scan Table ${data.newTableNumber}'s QR code to continue.`);
+        clearSessionState(token);
+        return;
+      }
+
+      if (data.newTableNumber) {
+        setTable(String(data.newTableNumber));
+        toast.info(`Cashier moved your party to Table ${data.newTableNumber}.`);
+      }
+
+      if (data.newQrCode && data.newQrCode !== token && typeof window !== "undefined") {
+        if (sessionToken) sessionStorage.setItem(`scanndine_session_${data.newQrCode}`, sessionToken);
+        if (guest) sessionStorage.setItem(`scanndine_guest_${data.newQrCode}`, guest);
+        if (orderId) sessionStorage.setItem(`scanndine_order_${data.newQrCode}`, String(orderId));
+        sessionStorage.setItem("scanndine_current_token", data.newQrCode);
+        sessionStorage.removeItem(`scanndine_session_${token}`);
+        sessionStorage.removeItem(`scanndine_guest_${token}`);
+        sessionStorage.removeItem(`scanndine_order_${token}`);
+        setToken(data.newQrCode);
+      }
     };
 
     socket.on("guest-joined", handleGuestJoined);
@@ -423,6 +561,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     socket.on("order-status-updated", handleStatusUpdated);
     socket.on("payment-processing", handlePaymentProcessing);
     socket.on("order-completed", handleOrderCompleted);
+    socket.on("table-transferred", handleTableTransferred);
 
     return () => {
       socket.off("guest-joined", handleGuestJoined);
@@ -433,22 +572,25 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       socket.off("order-status-updated", handleStatusUpdated);
       socket.off("payment-processing", handlePaymentProcessing);
       socket.off("order-completed", handleOrderCompleted);
+      socket.off("table-transferred", handleTableTransferred);
     };
-  }, [orderId, guest, table, token, sessionToken]);
+  }, [orderId, guest, table, token, sessionToken, clearSessionState]);
 
   // Join table action
   const joinTable = async (name: string) => {
     const trimmed = name.trim();
     if (!trimmed) throw new Error("Name is required");
+    if (!token || tableValid === false) throw new Error("Please scan a valid table QR code first");
 
     const result = await scanAndJoin(token, trimmed, sessionToken);
+    const confirmedName = result.guest?.guestName || trimmed;
 
-    setGuestRaw(trimmed);
+    setGuestRaw(confirmedName);
     setSessionToken(result.guest.sessionToken);
     setOrderId(result.order.orderId);
     if (result.table?.tableNumber) setTable(String(result.table.tableNumber));
 
-    sessionStorage.setItem(`scanndine_guest_${token}`, trimmed);
+    sessionStorage.setItem(`scanndine_guest_${token}`, confirmedName);
     sessionStorage.setItem(`scanndine_session_${token}`, result.guest.sessionToken);
     sessionStorage.setItem(`scanndine_order_${token}`, String(result.order.orderId));
     sessionStorage.setItem("scanndine_current_token", token);
@@ -458,7 +600,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (sessionData?.order?.guests) {
       const companions = sessionData.order.guests
         .map((g: any) => g.guest_name)
-        .filter((n: string) => n && n !== trimmed);
+        .filter((n: string) => n && n !== confirmedName);
       setOthers(companions);
     }
   };
@@ -563,6 +705,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       table,
       setTable,
       token,
+      tableValid,
+      tableError,
+      restaurantInfo,
+      switchTableToken,
       guest,
       setGuest: (g) => setGuestRaw(g.trim()),
       others,
@@ -583,7 +729,26 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       menu,
       refreshMenu: loadLiveMenu,
     }),
-    [brand, table, token, guest, others, cart, ordered, orderId, sessionToken, stage, payMethod, billRequested, menu]
+    [
+      brand,
+      table,
+      token,
+      tableValid,
+      tableError,
+      restaurantInfo,
+      switchTableToken,
+      guest,
+      others,
+      cart,
+      ordered,
+      orderId,
+      sessionToken,
+      stage,
+      payMethod,
+      billRequested,
+      menu,
+      loadLiveMenu,
+    ]
   );
 
   return <StoreCtx.Provider value={value}>{children}</StoreCtx.Provider>;

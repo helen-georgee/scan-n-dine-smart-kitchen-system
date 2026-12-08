@@ -135,14 +135,20 @@ function KitchenScreen() {
       fetchOrders();
     };
 
+    const handleRefresh = () => fetchOrders();
+
     socket.on("new-order", handleNewOrder);
     socket.on("order-items-added", handleItemsAdded);
+    socket.on("order-updated", handleRefresh);
+    socket.on("order-completed", handleRefresh);
 
     const interval = setInterval(fetchOrders, 10000);
 
     return () => {
       socket.off("new-order", handleNewOrder);
       socket.off("order-items-added", handleItemsAdded);
+      socket.off("order-updated", handleRefresh);
+      socket.off("order-completed", handleRefresh);
       clearInterval(interval);
     };
   }, [staffInfo]);

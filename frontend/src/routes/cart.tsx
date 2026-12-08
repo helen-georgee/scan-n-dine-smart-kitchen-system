@@ -1,6 +1,7 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { Badge, Button, Card, CartItemRow, PriceRow, AppBar, StickyActionBar, Divider, buttonVariants } from "@/components/ds";
+import { TableSessionGuard } from "@/components/TableSessionGuard";
 import { SERVICE, TAX, count, itemById, money, sum, useStore } from "@/lib/store";
 
 export const Route = createFileRoute("/cart")({
@@ -12,7 +13,11 @@ export const Route = createFileRoute("/cart")({
       { property: "og:description", content: "Review everyone's items before sending the order to the kitchen." },
     ],
   }),
-  component: Cart,
+  component: () => (
+    <TableSessionGuard>
+      <Cart />
+    </TableSessionGuard>
+  ),
 });
 
 function Cart() {

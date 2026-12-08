@@ -4,12 +4,15 @@ import {
   getAllTables,
   getTableById,
   getTableByQR,
+  getTableQRImage,
   createTable,
   updateTable,
   deleteTable,
   regenerateQR,
   updateTableStatus,
-  bulkCreateTables
+  bulkCreateTables,
+  clearTable,
+  transferTableItems
 } from '../controllers/table.controller.js';
 import { protect, restrictTo } from '../middleware/auth.js';
 
@@ -26,65 +29,58 @@ const router = express.Router();
  */
 router.get('/qr/:qrCode', getTableByQR);
 
+/**
+ * GET /api/tables/qr/:qrCode/image
+ * Render PNG QR code for a table's fixed URL
+ */
+router.get('/qr/:qrCode/image', getTableQRImage);
+
 // ============================================
-// PROTECTED ROUTES (Admin/Manager only)
+// PROTECTED ROUTES (Staff: Cashier + Admin)
 // ============================================
 
-// Apply authentication to all routes below
 router.use(protect);
+
+/**
+ * GET /api/tables or /api/admin/tables
+ * Get all tables for the restaurant
+ */
+router.get('/', restrictTo('admin', 'super_admin', 'cashier'), getAllTables);
+
+/**
+ * POST /api/tables or /api/admin/tables
+ * Add an extra table (Cashier during busy service or Admin)
+ */
+router.post('/', restrictTo('admin', 'super_admin', 'cashier'), createTable);
+
+/**
+ * POST /api/tables/bulk or /api/admin/tables/bulk
+ * Create multiple tables at once
+ */
+router.post('/bulk', restrictTo('admin', 'super_admin', 'cashier'), bulkCreateTables);
+
+/**
+ * POST /api/tables/:id/clear
+ * Clear table (paid_cash, paid_external, comped, walkout, junk_scan, wrong_table, quick_reset, changed_mind, test_order)
+ */
+router.post('/:id/clear', restrictTo('admin', 'super_admin', 'cashier'), clearTable);
+
+/**
+ * POST /api/tables/:id/transfer
+ * Transfer items from this table to another table
+ */
+router.post('/:id/transfer', restrictTo('admin', 'super_admin', 'cashier'), transferTableItems);
+
+// ============================================
+// ADMIN-ONLY ROUTES
+// ============================================
+
 router.use(restrictTo('admin', 'super_admin'));
 
-/**
- * GET /api/admin/tables
- * Get all tables for the restaurant
- * Query params: ?status=available&location=Indoor
- */
-router.get('/', getAllTables);
-
-/**
- * POST /api/admin/tables
- * Create a new table
- * Body: { table_number, capacity, location, status }
- */
-router.post('/', createTable);
-
-/**
- * POST /api/admin/tables/bulk
- * Create multiple tables at once
- * Body: { tables: [{ table_number, capacity, location }, ...] }
- */
-router.post('/bulk', bulkCreateTables);
-
-/**
- * GET /api/admin/tables/:id
- * Get single table by ID
- */
 router.get('/:id', getTableById);
-
-/**
- * PATCH /api/admin/tables/:id
- * Update table details
- * Body: { table_number?, capacity?, status?, location? }
- */
 router.patch('/:id', updateTable);
-
-/**
- * DELETE /api/admin/tables/:id
- * Delete a table (only if no active orders)
- */
 router.delete('/:id', deleteTable);
-
-/**
- * POST /api/admin/tables/:id/regenerate-qr
- * Regenerate QR code for a table
- */
 router.post('/:id/regenerate-qr', regenerateQR);
-
-/**
- * PATCH /api/admin/tables/:id/status
- * Update only the table status
- * Body: { status: 'available' | 'occupied' | 'reserved' | 'maintenance' }
- */
 router.patch('/:id/status', updateTableStatus);
 
 export default router;

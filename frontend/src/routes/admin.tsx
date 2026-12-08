@@ -23,7 +23,8 @@ import {
 import { money } from "@/lib/store";
 import { API_BASE } from "@/lib/config";
 import { OrderHistory } from "@/components/OrderHistory";
-import { History, BookOpen } from "lucide-react";
+import { TableQRCodesPanel, type TableRecord } from "@/components/TableQRCodesPanel";
+import { History, BookOpen, QrCode } from "lucide-react";
 
 export const Route = createFileRoute("/admin")({
   head: () => ({
@@ -77,10 +78,11 @@ function AdminScreen() {
 
   const [items, setItems] = useState<MenuItemAdmin[]>([]);
   const [categories, setCategories] = useState<string[]>([]);
+  const [tables, setTables] = useState<TableRecord[]>([]);
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState("");
   const [activeCategory, setActiveCategory] = useState<string>("All");
-  const [adminTab, setAdminTab] = useState<"menu" | "history">("menu");
+  const [adminTab, setAdminTab] = useState<"menu" | "tables" | "history">("menu");
 
   const primary = staffInfo?.primaryColor || "#EE7D00";
   const secondary = staffInfo?.secondaryColor || "#9A4222";
@@ -112,8 +114,13 @@ function AdminScreen() {
       const res = await fetch(`${API_BASE}/staff/validate/${tok.trim()}`);
       if (res.ok) {
         const data = await res.json();
-        setStaffInfo(data.data);
-        sessionStorage.setItem("scanndine_staff_admin_token", tok.trim());
+        if (data.data?.role !== "admin") {
+          setStaffInfo(null);
+          toast.error("Admin access token required");
+        } else {
+          setStaffInfo(data.data);
+          sessionStorage.setItem("scanndine_staff_admin_token", tok.trim());
+        }
       } else {
         setStaffInfo(null);
         toast.error("Unauthorized admin token");
@@ -153,9 +160,25 @@ function AdminScreen() {
     }
   };
 
+  const fetchTables = async () => {
+    if (!staffInfo) return;
+    try {
+      const res = await fetch(`${API_BASE}/admin/tables`, {
+        headers: { "x-staff-token": staffInfo.token },
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setTables(data?.data?.tables || []);
+      }
+    } catch (err) {
+      console.error("Failed to load tables:", err);
+    }
+  };
+
   useEffect(() => {
     if (staffInfo) {
       fetchMenu();
+      fetchTables();
     }
   }, [staffInfo]);
 
@@ -534,10 +557,10 @@ function AdminScreen() {
         </div>
 
         {/* Admin Navigation Tabs */}
-        <div className="flex items-center gap-3 border-b border-slate-200 pb-2">
+        <div className="flex items-center gap-3 border-b border-slate-200 pb-2 flex-wrap">
           <button
             onClick={() => setAdminTab("menu")}
-            className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-bold text-sm transition-all"
+            className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-bold text-sm transition-all cursor-pointer"
             style={{
               backgroundColor: adminTab === "menu" ? primary : "transparent",
               color: adminTab === "menu" ? "#ffffff" : "#475569",
@@ -549,8 +572,21 @@ function AdminScreen() {
           </button>
 
           <button
+            onClick={() => setAdminTab("tables")}
+            className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-bold text-sm transition-all cursor-pointer"
+            style={{
+              backgroundColor: adminTab === "tables" ? primary : "transparent",
+              color: adminTab === "tables" ? "#ffffff" : "#475569",
+              border: adminTab === "tables" ? "none" : "1px solid #e2e8f0",
+            }}
+          >
+            <QrCode className="size-4" />
+            Tables & QR Codes ({tables.length})
+          </button>
+
+          <button
             onClick={() => setAdminTab("history")}
-            className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-bold text-sm transition-all"
+            className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-bold text-sm transition-all cursor-pointer"
             style={{
               backgroundColor: adminTab === "history" ? primary : "transparent",
               color: adminTab === "history" ? "#ffffff" : "#475569",
@@ -559,13 +595,18 @@ function AdminScreen() {
           >
             <History className="size-4" />
             Order History & Logs
-            <span className="text-[10px] bg-white/20 text-white px-2 py-0.5 rounded-full font-black uppercase">
-              Admin
-            </span>
           </button>
         </div>
 
-        {adminTab === "history" ? (
+        {adminTab === "tables" ? (
+          <TableQRCodesPanel
+            tables={tables}
+            token={staffInfo.token}
+            primaryColor={primary}
+            isAdmin={true}
+            onRefresh={fetchTables}
+          />
+        ) : adminTab === "history" ? (
           <div className="bg-slate-900 rounded-3xl p-6 shadow-sm">
             <OrderHistory
               token={staffInfo.token}

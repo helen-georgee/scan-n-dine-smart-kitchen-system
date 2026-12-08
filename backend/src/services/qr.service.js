@@ -9,12 +9,27 @@ import { Table, Restaurant, Order } from '../models/index.js';
 class QRService {
   /**
    * Generate a unique cryptographic token for a table's QR code
-   * Format: {restaurantSlug}-{tableNumber}-{randomToken}
+   * Format: table-{restaurantSlug}-{tableNumber}-{4hex}
    */
   generateQRToken(restaurantSlug, tableNumber) {
-    const randomToken = crypto.randomBytes(16).toString('hex');
-    const token = `${restaurantSlug}-T${tableNumber}-${randomToken}`;
-    return token;
+    const randomToken = crypto.randomBytes(2).toString('hex');
+    return `table-${restaurantSlug}-${tableNumber}-${randomToken}`;
+  }
+
+  /**
+   * Build canonical customer-facing scan URL for a table QR token
+   */
+  getTableScanUrl(qrToken, baseUrl = process.env.FRONTEND_URL) {
+    const cleanBase = (baseUrl || 'https://app.scanndine.com').replace(/\/$/, '');
+    return `${cleanBase}/${qrToken}`;
+  }
+
+  /**
+   * Build canonical QR PNG image endpoint URL for a table QR token
+   */
+  getTableQRImageUrl(qrToken, apiBaseUrl = process.env.API_URL) {
+    const cleanApi = (apiBaseUrl || 'https://api.scanndine.com').replace(/\/api\/?$/, '').replace(/\/$/, '');
+    return `${cleanApi}/api/tables/qr/${qrToken}/image`;
   }
 
   /**
@@ -22,7 +37,7 @@ class QRService {
    * Returns the URL that customers will scan
    * @param {number} restaurantId - Restaurant ID
    * @param {number} tableId - Table ID
-   * @param {string} baseUrl - Base URL of your frontend (e.g., https://yourdomain.com)
+   * @param {string} baseUrl - Base URL of your frontend (e.g., https://app.scanndine.com)
    * @returns {Promise<Object>} QR code data
    */
   async generateQRCodeForTable(restaurantId, tableId, baseUrl = process.env.FRONTEND_URL) {
@@ -43,25 +58,26 @@ class QRService {
 
       // Generate unique QR token if it doesn't exist
       let qrToken = table.qr_code;
+      let needsUpdate = false;
       if (!qrToken) {
         qrToken = this.generateQRToken(
           table.restaurant.slug,
           table.table_number
         );
-
-        // Update table with QR token
-        await table.update({ qr_code: qrToken });
+        needsUpdate = true;
       }
 
-      // Generate the URL that will be encoded in QR
-      // Format: https://yourdomain.com/r/{slug}/table/{qrToken}
-      const cleanBase = (baseUrl || 'https://app.scanndine.com').replace(/\/$/, '');
-      const qrUrl = `${cleanBase}/${qrToken}`;
+      const qrUrl = this.getTableScanUrl(qrToken, baseUrl);
+      const qrImageUrl = table.qr_image_url || this.getTableQRImageUrl(qrToken);
+      if (needsUpdate || !table.qr_image_url) {
+        await table.update({ qr_code: qrToken, qr_image_url: qrImageUrl });
+      }
 
       return {
         success: true,
         qrToken,
         qrUrl,
+        qrImageUrl,
         tableInfo: {
           tableId: table.table_id,
           tableNumber: table.table_number,
@@ -248,24 +264,6 @@ class QRService {
       }
 
       // Generate unique session token if not updating
-      // Check if a guest with this name already exists for this order
-      if (guestName) {
-        const existingByName = await OrderGuest.findOne({
-          where: { order_id: orderId, guest_name: guestName }
-        });
-        if (existingByName) {
-          if (deviceInfo) {
-            await existingByName.update({ device_info: deviceInfo });
-          }
-          return {
-            success: true,
-            guestId: existingByName.guest_id,
-            guestName: existingByName.guest_name,
-            sessionToken: existingByName.session_token
-          };
-        }
-      }
-
       const newSessionToken = crypto.randomBytes(32).toString('hex');
 
       // If no guest name provided, generate one
@@ -274,10 +272,18 @@ class QRService {
         guestName = `Guest ${guestCount + 1}`;
       }
 
+      // Ensure guest_name is unique within this order without leaking another guest's sessionToken
+      let candidateName = guestName.trim();
+      let suffix = 2;
+      while (await OrderGuest.findOne({ where: { order_id: orderId, guest_name: candidateName } })) {
+        candidateName = `${guestName.trim()} (${suffix})`;
+        suffix++;
+      }
+
       // Create guest record
       const guest = await OrderGuest.create({
         order_id: orderId,
-        guest_name: guestName,
+        guest_name: candidateName,
         session_token: newSessionToken,
         device_info: deviceInfo
       });
@@ -342,8 +348,11 @@ class QRService {
         order: {
           orderId: guest.order.order_id,
           orderNumber: guest.order.order_number,
+          restaurantId: guest.order.restaurant_id,
+          tableId: guest.order.table_id,
           status: guest.order.status,
-          tableNumber: guest.order.table.table_number
+          tableNumber: guest.order.table?.table_number,
+          qrCode: guest.order.table?.qr_code
         }
       };
     } catch (error) {
@@ -471,8 +480,9 @@ class QRService {
   }
 }
 
-export default new QRService();
-export const { generateQRCodeForTable } = new QRService();
+const qrService = new QRService();
+export default qrService;
+export const generateQRCodeForTable = (...args) => qrService.generateQRCodeForTable(...args);
 
 // How it works:
 // Scenario: 4 friends at Table 5 in "Cairo Grill" restaurant

@@ -40,6 +40,8 @@ export type CompletedOrder = {
   discount_amount?: number | string;
   total_amount: number | string;
   payment_status: string;
+  clear_reason?: string | null;
+  cleared_by?: string | null;
   created_at: string;
   completed_at?: string;
   special_instructions?: string;
@@ -80,7 +82,7 @@ export function OrderHistory({
     if (!token) return;
     try {
       setLoading(true);
-      const res = await fetch(`${API_BASE}/orders?status=completed`, {
+      const res = await fetch(`${API_BASE}/orders?status=completed,cancelled`, {
         headers: {
           "x-staff-token": token,
         },
@@ -162,11 +164,27 @@ export function OrderHistory({
     return tableNum.includes(q) || orderNum.includes(q);
   });
 
-  // Calculate summary stats
+  // Calculate summary stats (only sum paid completed orders in revenue)
   const totalRevenue = filteredOrders.reduce(
-    (sum, o) => sum + (parseFloat(String(o.total_amount)) || 0),
+    (sum, o) =>
+      o.status === "completed" && o.payment_status === "completed"
+        ? sum + (parseFloat(String(o.total_amount)) || 0)
+        : sum,
     0
   );
+
+  const REASON_LABELS: Record<string, string> = {
+    paid_cash: "Paid Cash",
+    paid_external: "Paid External",
+    comped: "Comped",
+    walkout: "Walkout",
+    junk_scan: "Junk Scan",
+    wrong_table: "Wrong Table",
+    quick_reset: "Quick Reset",
+    changed_mind: "Changed Mind",
+    test_order: "Test Order",
+    transferred: "Transferred",
+  };
 
   const formatTime = (isoString?: string) => {
     if (!isoString) return "—";
@@ -325,12 +343,24 @@ export function OrderHistory({
                     </div>
 
                     <div>
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 flex-wrap">
                         <span className="font-bold text-white text-base">
                           Table {tableNum}
                         </span>
                         <span className="text-xs font-mono px-2 py-0.5 rounded-full bg-slate-800 text-slate-300">
                           #{order.order_number || order.order_id}
+                        </span>
+                        <span
+                          className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-full ${
+                            order.clear_reason === "comped"
+                              ? "bg-purple-500/20 text-purple-300 border border-purple-500/30"
+                              : order.status === "cancelled"
+                              ? "bg-red-500/20 text-red-300 border border-red-500/30"
+                              : "bg-emerald-500/20 text-emerald-300 border border-emerald-500/30"
+                          }`}
+                        >
+                          {(order.clear_reason && REASON_LABELS[order.clear_reason]) ||
+                            (order.status === "cancelled" ? "Cancelled" : "Paid")}
                         </span>
                       </div>
                       <div className="flex items-center gap-2 text-xs text-slate-400 mt-1">

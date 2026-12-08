@@ -190,6 +190,8 @@ CREATE TABLE orders (
     customer_email VARCHAR(255),
     customer_phone VARCHAR(20),
     payment_status payment_status DEFAULT 'pending',
+    clear_reason VARCHAR(100),
+    cleared_by VARCHAR(100),
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     completed_at TIMESTAMP

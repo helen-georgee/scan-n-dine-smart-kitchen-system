@@ -108,7 +108,11 @@ router.patch(
   updateOrderStatus
 );
 
-router.patch('/:orderId/complete', completeOrder);
+router.patch(
+  '/:orderId/complete',
+  restrictTo('admin', 'super_admin', 'cashier'),
+  completeOrder
+);
 
 
 /**

@@ -84,6 +84,14 @@ export default (sequelize) => {
       type: DataTypes.ENUM('pending', 'processing', 'completed', 'failed', 'refunded'),
       defaultValue: 'pending'
     },
+    clear_reason: {
+      type: DataTypes.STRING(100),
+      allowNull: true
+    },
+    cleared_by: {
+      type: DataTypes.STRING(100),
+      allowNull: true
+    },
     created_at: {
       type: DataTypes.DATE,
       defaultValue: DataTypes.NOW

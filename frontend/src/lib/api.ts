@@ -1,5 +1,12 @@
 import { API_BASE } from "@/lib/config";
 
+export async function validateTableQR(qrCode: string) {
+  const res = await fetch(`${API_BASE}/tables/qr/${encodeURIComponent(qrCode)}`);
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.message || "Invalid QR code or table not found");
+  return data.data.table;
+}
+
 export async function scanAndJoin(qrToken: string, guestName: string, sessionToken?: string | null) {
   const res = await fetch(`${API_BASE}/orders/scan`, {
     method: "POST",

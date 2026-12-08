@@ -40,7 +40,7 @@ router.get('/r/:slug/menu/:itemId', menuController.getMenuItemById);
 router.post(
   '/admin/menu',
   verifyToken,
-  restrictTo('admin'),
+  restrictTo('admin', 'super_admin'),
   menuController.createMenuItem
 );
 
@@ -52,7 +52,7 @@ router.post(
 router.put(
   '/admin/menu/:itemId',
   verifyToken,
-  restrictTo('admin'),
+  restrictTo('admin', 'super_admin'),
   menuController.updateMenuItem
 );
 
@@ -64,7 +64,7 @@ router.put(
 router.delete(
   '/admin/menu/:itemId',
   verifyToken,
-  restrictTo('admin'),
+  restrictTo('admin', 'super_admin'),
   menuController.deleteMenuItem
 );
 
@@ -76,7 +76,7 @@ router.delete(
 router.patch(
   '/admin/menu/:itemId/toggle',
   verifyToken,
-  restrictTo('admin', 'cashier'),
+  restrictTo('admin', 'super_admin', 'cashier'),
   menuController.toggleAvailability
 );
 

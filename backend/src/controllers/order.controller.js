@@ -1,5 +1,5 @@
 // src/controllers/order.controller.js
-import { Order, OrderItem, OrderGuest, MenuItem, Table, Restaurant } from '../models/index.js';
+import { Order, OrderItem, OrderGuest, MenuItem, Table, Restaurant, Payment } from '../models/index.js';
 import { catchAsync, AppError, ErrorTypes } from '../middleware/errorHandler.js';
 import QRService from '../services/qr.service.js';
 
@@ -166,6 +166,10 @@ export const addItemToOrder = catchAsync(async (req, res, next) => {
     return next(ErrorTypes.NotFound('Menu item'));
   }
 
+  if (menuItem.restaurant_id !== validation.order.restaurantId) {
+    return next(ErrorTypes.Forbidden('Menu item does not belong to this restaurant'));
+  }
+
   if (!menuItem.is_available) {
     return next(ErrorTypes.MenuItemUnavailable(menuItem.name));
   }
@@ -253,6 +257,15 @@ export const updateOrderItem = catchAsync(async (req, res, next) => {
     return next(ErrorTypes.Forbidden('This item does not belong to your order'));
   }
 
+  // Only allow the guest who added the item to modify it while still pending in cart
+  if (orderItem.item_status !== 'pending') {
+    return next(new AppError('Submitted kitchen items cannot be modified by guests', 400));
+  }
+
+  if (orderItem.added_by_guest_id !== validation.guest.guestId) {
+    return next(ErrorTypes.Forbidden('You can only modify items you added'));
+  }
+
   // Update quantity and subtotal
   const newSubtotal = parseFloat(orderItem.unit_price) * quantity;
   await orderItem.update({
@@ -307,6 +320,15 @@ export const removeOrderItem = catchAsync(async (req, res, next) => {
   // Verify item belongs to this order
   if (orderItem.order_id !== validation.guest.orderId) {
     return next(ErrorTypes.Forbidden('This item does not belong to your order'));
+  }
+
+  // Only allow the guest who added the item to remove it while still pending in cart
+  if (orderItem.item_status !== 'pending') {
+    return next(new AppError('Submitted kitchen items cannot be removed by guests', 400));
+  }
+
+  if (orderItem.added_by_guest_id !== validation.guest.guestId) {
+    return next(ErrorTypes.Forbidden('You can only remove items you added'));
   }
 
   // Delete item
@@ -531,10 +553,13 @@ export const submitOrder = catchAsync(async (req, res, next) => {
  * GET /api/admin/orders
  */
 export const getAllOrders = catchAsync(async (req, res, next) => {
-  const { restaurant_id } = req.user;
+  const restaurant_id = req.user.role === 'super_admin' && !req.user.restaurant_id
+    ? req.query.restaurant_id
+    : req.user.restaurant_id;
   const { status, table_id, date } = req.query;
 
-  const whereClause = { restaurant_id };
+  const whereClause = {};
+  if (restaurant_id) whereClause.restaurant_id = restaurant_id;
 
   if (status) {
     // Handle comma-separated string from query params
@@ -677,19 +702,19 @@ export const updateOrderStatus = catchAsync(async (req, res, next) => {
 /**
  * Helper function to recalculate order totals
  */
-async function recalculateOrderTotals(orderId) {
-  // Use a more efficient approach: Update with a subquery or localized fetch
-  // This avoids fetching the entire order + restaurant object
+export async function recalculateOrderTotals(orderId, transaction = null) {
   const items = await OrderItem.findAll({
     where: { order_id: orderId },
-    attributes: ['subtotal']
+    attributes: ['subtotal'],
+    transaction
   });
 
   const subtotal = items.reduce((sum, item) => sum + parseFloat(item.subtotal), 0);
 
   // Get restaurant tax info from the order's restaurant
   const orderWithRestaurant = await Order.findByPk(orderId, {
-    include: [{ model: Restaurant, as: 'restaurant', attributes: ['tax_rate', 'service_charge_rate'] }]
+    include: [{ model: Restaurant, as: 'restaurant', attributes: ['tax_rate', 'service_charge_rate'] }],
+    transaction
   });
 
   if (!orderWithRestaurant) return;
@@ -706,17 +731,14 @@ async function recalculateOrderTotals(orderId) {
     tax_amount: taxAmount.toFixed(2),
     service_charge: serviceCharge.toFixed(2),
     total_amount: totalAmount.toFixed(2)
-  });
+  }, { transaction });
 
   return orderWithRestaurant;
 }
 
 export const completeOrder = catchAsync(async (req, res, next) => {
   const { orderId } = req.params;
-  const { sessionToken } = req.body;
-
-  console.log('[completeOrder] Received request for order:', orderId);
-  console.log('[completeOrder] Session token:', sessionToken);
+  const { sessionToken, reason = 'paid_cash', paymentMethod = 'cash', note } = req.body;
 
   // Validate session token if provided (customer payment)
   if (sessionToken) {
@@ -729,8 +751,6 @@ export const completeOrder = catchAsync(async (req, res, next) => {
     if (validation.guest.orderId !== parseInt(orderId)) {
       return next(ErrorTypes.Forbidden('Access denied'));
     }
-    
-    console.log('[completeOrder] Guest validated:', validation.guest.guestName);
   }
 
   // Get order
@@ -740,22 +760,40 @@ export const completeOrder = catchAsync(async (req, res, next) => {
     return next(ErrorTypes.NotFound('Order'));
   }
 
-  console.log('[completeOrder] Current order status:', order.status);
+  // Enforce restaurant isolation for staff users
+  if (req.user && req.user.role !== 'super_admin' && order.restaurant_id !== req.user.restaurant_id) {
+    return next(ErrorTypes.Forbidden('You do not have permission to complete orders for another restaurant'));
+  }
 
-  // Verify order is ready for completion (must be served first)
-  const completableStatuses = ['confirmed', 'preparing', 'ready', 'served'];
+  // Allow staff to clear even pending orders; otherwise verify active status
+  const completableStatuses = ['pending', 'confirmed', 'preparing', 'ready', 'served'];
   if (!completableStatuses.includes(order.status)) {
-    return next(ErrorTypes.BadRequest(`Order must be served before completion. Current status: ${order.status}`));
+    return next(ErrorTypes.BadRequest(`Order is already ${order.status}`));
   }
 
   // Update order status
   await order.update({
     status: 'completed',
     payment_status: 'completed',
+    clear_reason: reason,
+    cleared_by: req.user?.full_name || req.user?.fullName || 'staff',
+    special_instructions: note
+      ? [order.special_instructions, `[Clear Note: ${note}]`].filter(Boolean).join(' | ')
+      : order.special_instructions,
     completed_at: new Date()
   });
 
-  console.log('[completeOrder] Order marked as completed');
+  // Record payment entry if total > 0
+  if (parseFloat(order.total_amount) > 0) {
+    await Payment.create({
+      order_id: order.order_id,
+      amount: order.total_amount,
+      payment_method: ['cash', 'card', 'wallet'].includes(paymentMethod) ? paymentMethod : 'cash',
+      payment_status: 'completed',
+      payment_gateway: 'cashier_manual',
+      paid_at: new Date()
+    });
+  }
 
   // Reset table to available
   await Table.update(
@@ -763,18 +801,16 @@ export const completeOrder = catchAsync(async (req, res, next) => {
     { where: { table_id: order.table_id } }
   );
 
-  console.log('[completeOrder] Table reset to available');
-
-  // Emit socket event to all guests at table
+  // Emit socket event to all guests at table & staff
   const io = req.app.get('io');
-  io.to(`restaurant-${order.restaurant_id}-cashier`).emit('order-completed', { orderId });
-  io.to(`restaurant-${order.restaurant_id}-kitchen`).emit('order-completed', { orderId });
+  io.to(`restaurant-${order.restaurant_id}-cashier`).emit('order-completed', { orderId: order.order_id, reason });
+  io.to(`restaurant-${order.restaurant_id}-kitchen`).emit('order-completed', { orderId: order.order_id, reason });
+  io.to(`restaurant-${order.restaurant_id}-cashier`).emit('tables-updated', { tableId: order.table_id });
   io.to(`order-${orderId}`).emit('order-completed', {
-    orderId,
+    orderId: order.order_id,
+    reason,
     message: 'Thank you! Your session has ended.'
   });
-
-  console.log('[completeOrder] Socket event emitted');
 
   res.status(200).json({
     status: 'success',
@@ -860,9 +896,9 @@ export const deleteOrderHistory = catchAsync(async (req, res, next) => {
     return next(ErrorTypes.Forbidden('Access denied'));
   }
 
-  // Only allow deleting completed orders
-  if (order.status !== 'completed') {
-    return next(new AppError('Only completed orders can be deleted from history', 400));
+  // Only allow deleting finalized orders
+  if (!['completed', 'cancelled'].includes(order.status)) {
+    return next(new AppError('Only completed or cancelled orders can be deleted from history', 400));
   }
 
   await order.destroy();

@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { Phone } from "@/components/ds";
 import { StatusScreen } from "@/components/screens";
+import { TableSessionGuard } from "@/components/TableSessionGuard";
 
 export const Route = createFileRoute("/status")({
   head: () => ({
@@ -12,6 +12,8 @@ export const Route = createFileRoute("/status")({
     ],
   }),
   component: () => (
-    <StatusScreen />
+    <TableSessionGuard>
+      <StatusScreen />
+    </TableSessionGuard>
   ),
 });
